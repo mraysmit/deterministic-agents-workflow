@@ -1,66 +1,62 @@
 package dev.mars.agent.runner;
 
+import dev.mars.agent.llm.AgentPrompt;
 import dev.mars.agent.llm.LlmClient;
 import dev.mars.agent.memory.MemoryStore;
+import dev.mars.agent.skills.AgentSkills;
 import dev.mars.agent.tool.AgentTool;
+import dev.mars.mcp.tool.ToolSchemaValidator;
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * LLM-based agent verticle that listens on an injected event bus address
- * and performs an iterative decide → execute → record loop until the LLM
- * signals completion or the safety step-limit is reached.
+ * and runs a decide → execute → record loop until the model finishes or the
+ * safety turn limit is reached.
  *
  * <h2>Key design point: the runner does NOT choose tools</h2>
- * This class is a generic execution engine. It has <b>no domain logic</b>
- * and no knowledge of which tool should handle a given event. The decision
- * of <em>what to do</em> is made entirely by the injected
- * {@link LlmClient}. The runner's only responsibilities are:
+ * This class is a generic execution engine with <b>no domain logic</b>. What
+ * to do is decided entirely by the injected {@link LlmClient}. The runner:
  * <ul>
- *   <li>Ask the {@link LlmClient} what to do next
- *       ({@link LlmClient#decideNext}).</li>
- *   <li>Validate that the requested tool exists in the <b>allow-listed</b>
- *       tool map (security boundary).</li>
- *   <li>Invoke the selected tool with the arguments specified by the
- *       LLM.</li>
- *   <li>Record each step in the {@link MemoryStore} for audit/context.</li>
- *   <li>Loop until the LLM says {@code stop: true} or the safety
- *       step-limit is reached.</li>
+ *   <li>asks the {@link LlmClient} for the next command;</li>
+ *   <li>enforces the tool <b>allow-list</b> (security boundary) and validates
+ *       arguments against each tool's JSON Schema — the same validator the
+ *       MCP transport uses — returning violations to the model so it can
+ *       correct them;</li>
+ *   <li>activates Agent Skills on request, at most once each per case, and
+ *       returns files bundled with loaded skills;</li>
+ *   <li>records every turn in the {@link MemoryStore} for audit and
+ *       context;</li>
+ *   <li>stops on {@code FINISH}, on a command with {@code stop: true}, or at
+ *       the turn limit.</li>
  * </ul>
  *
- * <h2>Lifecycle</h2>
- * <ol>
- *   <li>Receives a failure event that no deterministic handler could match.</li>
- *   <li>Extracts the case identifier using the configurable {@code caseIdField}
- *       (e.g. {@code "tradeId"}, {@code "settlementId"}).</li>
- *   <li>Loads the case's prior state from the {@link MemoryStore}.</li>
- *   <li>Calls {@link LlmClient#decideNext} — the LLM returns a structured
- *       command naming a tool and its arguments.</li>
- *   <li>Looks up the tool by name in the allow-listed tool map and invokes
- *       it.</li>
- *   <li>Appends the step to the memory store for audit and context.</li>
- *   <li>If {@code stop == false}, loops back to step 4 (up to
- *       {@code agent.max.steps}).</li>
- * </ol>
+ * <h2>Command protocol</h2>
+ * <pre>
+ * { "intent": "CALL_TOOL", "tool": "...", "args": {...}, "stop": false }
+ * { "intent": "ACTIVATE_SKILL", "skill": "..." }
+ * { "intent": "READ_SKILL_FILE", "skill": "...", "path": "references/..." }
+ * { "intent": "FINISH", "message": "summary of what was done" }
+ * </pre>
  *
  * <h2>Configuration (Vert.x config)</h2>
  * <ul>
- *   <li>{@code agent.max.steps} — maximum number of iterative steps before
- *       a safety stop is triggered (default {@code 5}).</li>
+ *   <li>{@code agent.max.turns} — maximum model turns per case before a
+ *       safety stop (default {@code 5}); set from the agent definition's
+ *       {@code maxTurns}.</li>
+ *   <li>{@code agent.timeout.ms} — total execution budget per case.</li>
  * </ul>
- *
- * <h2>Safety</h2>
- * The configurable step limit prevents runaway loops when the LLM never
- * sets {@code stop: true}. Only tools present in the injected allow-list
- * can be invoked — anything else is rejected with a clear error.
  *
  * @see LlmClient
  * @see AgentTool
@@ -70,7 +66,7 @@ import java.util.logging.Logger;
 public class AgentRunnerVerticle extends AbstractVerticle {
 
   private static final Logger LOG = Logger.getLogger(AgentRunnerVerticle.class.getName());
-  private static final int DEFAULT_MAX_STEPS = 5;
+  private static final int DEFAULT_MAX_TURNS = 5;
   private static final long DEFAULT_EXECUTION_TIMEOUT_MS = 60_000;
 
   private final String listenAddress;
@@ -78,37 +74,52 @@ public class AgentRunnerVerticle extends AbstractVerticle {
   private final Map<String, AgentTool> tools;
   private final MemoryStore memory;
   private final String caseIdField;
+  private final AgentSkills skills;
+  private final ToolSchemaValidator validator;
 
-  private int maxSteps;
+  private int maxTurns;
   private long executionTimeoutMs;
+
+  /** Creates a runner with no Agent Skills. */
+  public AgentRunnerVerticle(String listenAddress, LlmClient llm,
+                             Map<String, AgentTool> tools,
+                             MemoryStore memory, String caseIdField) {
+    this(listenAddress, llm, tools, memory, caseIdField, AgentSkills.none());
+  }
 
   /**
    * Creates a new agent runner verticle.
    *
    * @param listenAddress the event bus address to consume agent requests from
-   * @param llm           the LLM client used to decide each step
+   * @param llm           the LLM client used to decide each turn
    * @param tools         allow-listed tool map (name → tool)
    * @param memory        the memory store for case state
    * @param caseIdField   the JSON field name used to extract the case
    *                      identifier from incoming events (e.g. {@code "tradeId"})
+   * @param skills        the skills this agent may activate
    */
   public AgentRunnerVerticle(String listenAddress, LlmClient llm,
                              Map<String, AgentTool> tools,
-                             MemoryStore memory, String caseIdField) {
+                             MemoryStore memory, String caseIdField,
+                             AgentSkills skills) {
     this.listenAddress = listenAddress;
     this.llm = llm;
     this.tools = tools;
     this.memory = memory;
     this.caseIdField = caseIdField;
+    this.skills = Objects.requireNonNull(skills, "skills");
+    Map<String, JsonObject> schemas = new LinkedHashMap<>();
+    tools.forEach((name, tool) -> schemas.put(name, tool.schema()));
+    this.validator = new ToolSchemaValidator(schemas);
   }
 
   @Override
   public void start(Promise<Void> startPromise) {
-    maxSteps = config().getInteger("agent.max.steps", DEFAULT_MAX_STEPS);
+    maxTurns = config().getInteger("agent.max.turns", DEFAULT_MAX_TURNS);
     executionTimeoutMs = config().getLong(
         "agent.timeout.ms", DEFAULT_EXECUTION_TIMEOUT_MS);
-    if (maxSteps <= 0) {
-      startPromise.fail("agent.max.steps must be > 0");
+    if (maxTurns <= 0) {
+      startPromise.fail("agent.max.turns must be > 0");
       return;
     }
     if (executionTimeoutMs <= 0) {
@@ -117,9 +128,10 @@ public class AgentRunnerVerticle extends AbstractVerticle {
     }
 
     LOG.info("AgentRunner starting: address=" + listenAddress
-        + " maxSteps=" + maxSteps
+        + " maxTurns=" + maxTurns
         + " timeout=" + executionTimeoutMs + "ms"
-        + " tools=" + tools.keySet());
+        + " tools=" + tools.keySet()
+        + " activatableSkills=" + skills.activatable().stream().map(s -> s.name()).toList());
 
     vertx.eventBus().consumer(listenAddress, msg -> {
       JsonObject event = (JsonObject) msg.body();
@@ -131,9 +143,12 @@ public class AgentRunnerVerticle extends AbstractVerticle {
       LOG.info("Agent invoked for case=" + caseId + " correlationId=" + corrId);
 
       memory.load(caseId)
-        .compose(state -> runLoop(event,
-            new AgentContext(corrId, caseId, state), 0,
-            new JsonArray(), deadlineNanos))
+        .compose(state -> {
+          state.put("maxTurns", maxTurns);
+          state.put(AgentPrompt.ACTIVE_SKILLS, new JsonArray());
+          return runLoop(event, new AgentContext(corrId, caseId, state), 0,
+              new JsonArray(), deadlineNanos);
+        })
         .onSuccess(msg::reply)
         .onFailure(err -> {
           LOG.log(Level.SEVERE, "Agent failed for case=" + caseId, err);
@@ -150,91 +165,180 @@ public class AgentRunnerVerticle extends AbstractVerticle {
     if (deadlineExceeded(deadlineNanos)) {
       return Future.failedFuture("Agent execution deadline exceeded");
     }
-    if (step >= maxSteps) {
-      LOG.warning("Step limit reached for case=" + ctx.caseId());
+    if (step >= maxTurns) {
+      LOG.warning("Turn limit reached for case=" + ctx.caseId());
       return Future.succeededFuture(new JsonObject()
         .put("status", "error")
         .put("path", "agent")
-        .put("reason", "Step limit reached (safety stop)")
+        .put("reason", "Turn limit reached (safety stop)")
         .put("trail", trail)
         .put(caseIdField, ctx.caseId()));
     }
 
-    LOG.fine("Agent step " + step + " for case=" + ctx.caseId());
+    LOG.fine("Agent turn " + (step + 1) + " for case=" + ctx.caseId());
 
-    // Keep the state snapshot current so the LLM can vary its behaviour
-    // across iterations (e.g. step 0 → lookup, step 1 → classify, step 2 → act).
+    // Keep the state snapshot current so the LLM sees where it is.
     ctx.state().put("step", step);
 
-    // Step 1: Ask the LLM what to do — the LLM decides which tool to call
     return llm.decideNext(event, ctx.state())
-      // Step 2: Execute the tool the LLM selected (validated against allow-list)
       .compose(cmd -> {
         if (deadlineExceeded(deadlineNanos)) {
           return Future.failedFuture("Agent execution deadline exceeded before tool invocation");
         }
         LOG.info("LLM decided: intent=" + cmd.getString("intent")
             + " tool=" + cmd.getString("tool")
+            + " skill=" + cmd.getString("skill")
             + " stop=" + cmd.getBoolean("stop", true)
             + " for case=" + ctx.caseId());
         return executeCommand(cmd, ctx);
       })
-      // Step 3: Record the step in memory for audit and future LLM context
+      // Record the turn in memory for audit and future LLM context
       .compose(outcome -> {
         JsonObject entry = new JsonObject()
             .put("step", step)
             .put("command", outcome.getJsonObject("command"))
-            .put("toolResult", outcome.getJsonObject("toolResult"))
             .put("at", System.currentTimeMillis());
-        // Update the in-flight state so the next iteration's LLM call can
-        // see the full history of all tools called and their results.
+        if (outcome.getJsonObject("toolResult") != null) {
+          entry.put("toolResult", outcome.getJsonObject("toolResult"));
+        }
+        trail.add(entry);
         ctx.state().put("trail", trail);
         ctx.state().put("last", entry);
-        trail.add(entry);
         return memory.append(ctx.caseId(), entry).map(v -> outcome);
       })
-      // Step 4: Loop if the LLM said stop=false, otherwise return the result
       .compose(outcome -> {
         if (!outcome.getBoolean("stop", true)) {
-          LOG.info("Agent continuing to step " + (step + 1) + " for case=" + ctx.caseId());
           return runLoop(event, ctx, step + 1, trail, deadlineNanos);
         }
-        LOG.info("Agent completed for case=" + ctx.caseId() + " after " + (step + 1) + " step(s)");
-        return Future.succeededFuture(new JsonObject()
-          .put("status", "ok")
-          .put("path", "agent")
-          .put("result", outcome.getJsonObject("toolResult"))
-          .put("trail", trail)
-          .put(caseIdField, ctx.caseId()));
+        LOG.info("Agent completed for case=" + ctx.caseId() + " after " + (step + 1) + " turn(s)");
+        return Future.succeededFuture(result(outcome, trail, ctx));
       });
+  }
+
+  private JsonObject result(JsonObject outcome, JsonArray trail, AgentContext ctx) {
+    JsonObject command = outcome.getJsonObject("command");
+    JsonObject result = new JsonObject()
+        .put("path", "agent")
+        .put("trail", trail)
+        .put(caseIdField, ctx.caseId());
+    if (!"FINISH".equals(command.getString("intent"))) {
+      return result.put("status", "ok").put("result", outcome.getJsonObject("toolResult"));
+    }
+    // Finished by the model: report the last tool result and its summary.
+    JsonObject lastToolResult = null;
+    int toolCalls = 0;
+    for (int i = 0; i < trail.size(); i++) {
+      JsonObject entry = trail.getJsonObject(i);
+      if ("CALL_TOOL".equals(entry.getJsonObject("command").getString("intent"))) {
+        toolCalls++;
+        lastToolResult = entry.getJsonObject("toolResult");
+      }
+    }
+    return result
+        .put("status", toolCalls == 0 ? "no_action" : "ok")
+        .put("result", lastToolResult)
+        .put("summary", command.getString("message", ""));
   }
 
   private static boolean deadlineExceeded(long deadlineNanos) {
     return System.nanoTime() - deadlineNanos >= 0;
   }
 
-  /**
-   * Validate and execute the tool command returned by the LLM.
-   *
-   * <p>The LLM's response names a tool and provides arguments. This method
-   * enforces the allow-list: only tools present in the injected {@code tools}
-   * map can be invoked. Unknown tool names are rejected immediately.
-   */
+  /** Validate and execute one command returned by the LLM. */
   private Future<JsonObject> executeCommand(JsonObject cmd, AgentContext ctx) {
     String intent = cmd.getString("intent", "");
+    return switch (intent) {
+      case "FINISH" -> Future.succeededFuture(new JsonObject()
+          .put("stop", true)
+          .put("command", cmd));
+      case "ACTIVATE_SKILL" -> Future.succeededFuture(activateSkill(cmd, ctx));
+      case "READ_SKILL_FILE" -> Future.succeededFuture(readSkillFile(cmd, ctx));
+      case "CALL_TOOL" -> callTool(cmd, ctx);
+      default -> {
+        LOG.warning("Unsupported intent='" + intent + "' for case=" + ctx.caseId());
+        yield Future.failedFuture("Unsupported intent: " + intent);
+      }
+    };
+  }
+
+  private JsonObject activateSkill(JsonObject cmd, AgentContext ctx) {
+    String name = cmd.getString("skill", "");
+    JsonArray active = ctx.state().getJsonArray(AgentPrompt.ACTIVE_SKILLS);
+    JsonObject result;
+    if (skills.get(name).isEmpty()) {
+      LOG.warning("Unknown skill '" + name + "' requested for case=" + ctx.caseId());
+      result = new JsonObject().put("isError", true)
+          .put("error", "Unknown skill: " + name);
+    } else if (skills.isPreloaded(name) || active.contains(name)) {
+      result = new JsonObject().put("skill", name).put("status", "already_active");
+    } else {
+      active.add(name);
+      LOG.info("Skill activated: " + name + " for case=" + ctx.caseId());
+      result = new JsonObject().put("skill", name).put("status", "activated");
+    }
+    return new JsonObject().put("stop", false).put("command", cmd).put("toolResult", result);
+  }
+
+  /**
+   * Returns a file bundled with a skill that is loaded in this case
+   * (preloaded or activated). Files are looked up by exact relative path in
+   * what was read at load time, so no path can reach outside the skill.
+   * Every refusal is an error result the model can recover from.
+   */
+  private JsonObject readSkillFile(JsonObject cmd, AgentContext ctx) {
+    String name = cmd.getString("skill", "");
+    String path = cmd.getString("path", "").strip();
+    if (path.startsWith("./")) path = path.substring(2);
+    JsonArray active = ctx.state().getJsonArray(AgentPrompt.ACTIVE_SKILLS, new JsonArray());
+    JsonObject result;
+    var skill = skills.get(name);
+    if (skill.isEmpty()) {
+      result = new JsonObject().put("isError", true).put("error", "Unknown skill: " + name);
+    } else if (!skills.isPreloaded(name) && !active.contains(name)) {
+      result = new JsonObject().put("isError", true)
+          .put("error", "Skill '" + name + "' is not loaded; activate it first");
+    } else if (!skill.get().files().containsKey(path)) {
+      result = new JsonObject().put("isError", true)
+          .put("error", "No file '" + path + "' in skill '" + name + "'")
+          .put("files", new JsonArray(List.copyOf(skill.get().files().keySet())));
+    } else {
+      LOG.info("Skill file read: " + name + "/" + path + " for case=" + ctx.caseId());
+      result = new JsonObject().put("skill", name).put("path", path)
+          .put("content", skill.get().files().get(path));
+    }
+    if (result.getBoolean("isError", false)) {
+      LOG.warning("Skill file read refused for case=" + ctx.caseId() + ": "
+          + result.getString("error"));
+    }
+    return new JsonObject().put("stop", false).put("command", cmd).put("toolResult", result);
+  }
+
+  /**
+   * Enforces the allow-list, validates arguments against the tool's schema,
+   * then invokes it. A schema violation is returned to the model as an error
+   * result (not a failure) so it can correct the call.
+   */
+  private Future<JsonObject> callTool(JsonObject cmd, AgentContext ctx) {
     String toolName = cmd.getString("tool", "");
     JsonObject args = cmd.getJsonObject("args", new JsonObject());
-
-    if (!"CALL_TOOL".equals(intent)) {
-      LOG.warning("Unsupported intent='" + intent + "' for case=" + ctx.caseId());
-      return Future.failedFuture("Unsupported intent: " + intent);
-    }
 
     AgentTool tool = tools.get(toolName);
     if (tool == null) {
       LOG.warning("Tool not allowlisted: " + toolName
           + " (available: " + tools.keySet() + ") for case=" + ctx.caseId());
       return Future.failedFuture("Tool not allowlisted: " + toolName);
+    }
+
+    String violation = validator.validate(toolName, args);
+    if (!violation.isEmpty()) {
+      LOG.warning("Invalid arguments for tool=" + toolName + " case=" + ctx.caseId()
+          + ": " + violation);
+      return Future.succeededFuture(new JsonObject()
+          .put("stop", false)
+          .put("command", cmd)
+          .put("toolResult", new JsonObject()
+              .put("isError", true)
+              .put("error", "Invalid arguments: " + violation)));
     }
 
     LOG.info("Invoking tool=" + toolName + " for case=" + ctx.caseId() + " args=" + args.encode());
