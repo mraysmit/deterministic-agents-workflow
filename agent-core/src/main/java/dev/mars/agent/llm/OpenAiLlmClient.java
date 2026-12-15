@@ -1,5 +1,7 @@
 package dev.mars.agent.llm;
 
+import dev.mars.agent.skills.AgentSkills;
+import dev.mars.agent.skills.Skill;
 import dev.mars.agent.tool.AgentTool;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
@@ -12,6 +14,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.logging.Logger;
 
 /**
@@ -20,23 +23,31 @@ import java.util.logging.Logger;
  * Chat Completions API</a> (also compatible with Azure OpenAI and any
  * provider that exposes the same REST shape).
  *
- * <p>Uses the <b>function-calling / tools</b> feature so the model
- * returns structured JSON that maps directly to the command schema the
- * {@link dev.mars.agent.runner.AgentRunnerVerticle AgentRunnerVerticle}
- * expects.
+ * <p>The system prompt and user message come from {@link AgentPrompt}
+ * (the agent definition plus its skills); this class only maps them onto
+ * the provider's wire format. Function-calling results map onto the
+ * runner's command protocol:
+ * <ul>
+ *   <li>a tool call → {@code CALL_TOOL} with {@code stop: false};</li>
+ *   <li>an {@value AgentSkills#ACTIVATE_TOOL} call → {@code ACTIVATE_SKILL};</li>
+ *   <li>a {@value AgentSkills#READ_FILE_TOOL} call → {@code READ_SKILL_FILE}
+ *       (offered only while a loaded skill bundles files);</li>
+ *   <li>a text reply (no tool call) → {@code FINISH}, which ends the case.</li>
+ * </ul>
  *
  * <h2>Configuration</h2>
- * Set in {@code pipeline.yaml}:
  * <pre>
  * llm:
  *   type: "openai"
  *   params:
  *     endpoint: "https://api.openai.com/v1"
  *     apiKey: "${OPENAI_API_KEY}"
- *     model: "gpt-4o"
  * </pre>
+ * The model comes from the agent definition's {@code model} field, or
+ * {@code llm.params.model} when the definition omits it.
  *
  * @see LlmClient
+ * @see AgentPrompt
  */
 public class OpenAiLlmClient implements LlmClient {
 
@@ -47,7 +58,7 @@ public class OpenAiLlmClient implements LlmClient {
   private final String apiKey;
   private final String model;
   private final JsonArray toolsDef;
-  private final String systemPrompt;
+  private final AgentPrompt prompt;
   /** Maps sanitized API name (dots replaced with underscores) back to real tool name. */
   private final Map<String, String> apiNameToToolName = new HashMap<>();
 
@@ -55,42 +66,58 @@ public class OpenAiLlmClient implements LlmClient {
    * Creates a new OpenAI LLM client.
    *
    * @param vertx    the Vert.x instance
-   * @param endpoint the LLM API base URL
-   *                 (e.g. {@code "https://api.openai.com/v1"})
+   * @param endpoint the LLM API base URL (e.g. {@code "https://api.openai.com/v1"})
    * @param apiKey   the API key for authentication
    * @param model    the model identifier (e.g. {@code "gpt-4o"})
-   * @param tools    the list of agent tools whose schemas will be sent
+   * @param tools    the tools this agent may call; their schemas are sent
    *                 to the model for function-calling
+   * @param prompt   the agent definition and skills that make up the prompt
    */
   public OpenAiLlmClient(Vertx vertx, String endpoint, String apiKey,
-                          String model, Collection<AgentTool> tools) {
+                         String model, Collection<AgentTool> tools, AgentPrompt prompt) {
     this.endpoint = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
     this.apiKey = apiKey;
     this.model = model;
+    this.prompt = Objects.requireNonNull(prompt, "prompt");
     this.webClient = WebClient.create(vertx, new WebClientOptions()
         .setSsl(this.endpoint.startsWith("https"))
         .setTrustAll(false)
         .setConnectTimeout(30_000)
         .setIdleTimeout(120));
     this.toolsDef = buildToolsDef(tools, apiNameToToolName);
-    this.systemPrompt = buildSystemPrompt(tools);
     LOG.info("OpenAiLlmClient created: endpoint=" + this.endpoint
-        + " model=" + model + " tools=" + toolsDef.size());
+        + " model=" + model + " agent=" + prompt.definition().name()
+        + " tools=" + toolsDef.size()
+        + " preloadedSkills=" + prompt.skills().preloaded().size()
+        + " activatableSkills=" + prompt.skills().activatable().size());
   }
 
   @Override
   public Future<JsonObject> decideNext(JsonObject event, JsonObject state) {
-    LOG.info("decideNext: tradeId=" + event.getString("tradeId")
-        + " step=" + state.getInteger("step", 0));
+    LOG.info("decideNext: agent=" + prompt.definition().name()
+        + " turn=" + (state.getInteger("step", 0) + 1));
 
-    JsonArray messages = buildMessages(event, state);
+    JsonArray messages = new JsonArray()
+        .add(new JsonObject().put("role", "system").put("content", prompt.systemPrompt(state)))
+        .add(new JsonObject().put("role", "user").put("content", prompt.userMessage(event, state)));
+
+    JsonArray tools = toolsDef.copy();
+    List<Skill> activatable = prompt.activatable(state);
+    if (!activatable.isEmpty()) {
+      tools.add(activateSkillTool(activatable));
+    }
+    List<Skill> readable = prompt.readableSkills(state);
+    if (!readable.isEmpty()) {
+      tools.add(readSkillFileTool(readable));
+    }
 
     JsonObject requestBody = new JsonObject()
         .put("model", model)
         .put("messages", messages)
-        .put("tools", toolsDef)
-        .put("tool_choice", "auto")
         .put("temperature", 0.1);
+    if (!tools.isEmpty()) {
+      requestBody.put("tools", tools).put("tool_choice", "auto");
+    }
 
     String url = endpoint + "/chat/completions";
 
@@ -107,58 +134,6 @@ public class OpenAiLlmClient implements LlmClient {
           }
           return parseResponse(response.bodyAsJsonObject());
         });
-  }
-
-  // ── Message construction ──────────────────────────────────────────
-
-  private JsonArray buildMessages(JsonObject event, JsonObject state) {
-    JsonArray messages = new JsonArray();
-
-    // System prompt
-    messages.add(new JsonObject()
-        .put("role", "system")
-        .put("content", systemPrompt));
-
-    // User message with the trade failure event
-    StringBuilder userMsg = new StringBuilder();
-    userMsg.append("A trade failure event has been received. Analyse it and decide what action to take.\n\n");
-    userMsg.append("## Trade Failure Event\n```json\n");
-    userMsg.append(event.encodePrettily());
-    userMsg.append("\n```\n");
-
-    JsonArray priorSteps = state.getJsonArray("trail", new JsonArray());
-    if (!priorSteps.isEmpty()) {
-      userMsg.append("\n## Investigation so far\n");
-      for (int i = 0; i < priorSteps.size(); i++) {
-        JsonObject priorEntry = priorSteps.getJsonObject(i);
-        userMsg.append("\n### Step ").append(i + 1).append("\n");
-        JsonObject prevCommand = priorEntry.getJsonObject("command");
-        if (prevCommand != null) {
-          userMsg.append("- Tool: `").append(prevCommand.getString("tool", "?")).append("`\n");
-          userMsg.append("- Args: ").append(prevCommand.getJsonObject("args", new JsonObject()).encode()).append("\n");
-        }
-        JsonObject prevResult = priorEntry.getJsonObject("toolResult");
-        if (prevResult != null) {
-          userMsg.append("- Result:\n```json\n");
-          userMsg.append(prevResult.encodePrettily());
-          userMsg.append("\n```\n");
-        }
-      }
-    }
-
-    int currentStep = state.getInteger("step", 0);
-    userMsg.append("\nThis is step ").append(currentStep + 1).append(" of the investigation.");
-    if (priorSteps.isEmpty()) {
-      userMsg.append(" Begin by gathering data on the trade failure.");
-    } else {
-      userMsg.append(" Based on the investigation so far, decide the next action.");
-    }
-
-    messages.add(new JsonObject()
-        .put("role", "user")
-        .put("content", userMsg.toString()));
-
-    return messages;
   }
 
   // ── Response parsing ──────────────────────────────────────────────
@@ -179,64 +154,60 @@ public class OpenAiLlmClient implements LlmClient {
     JsonArray toolCalls = message.getJsonArray("tool_calls");
 
     if (toolCalls != null && !toolCalls.isEmpty()) {
-      // Model wants to call a function
-      JsonObject toolCall = toolCalls.getJsonObject(0);
-      JsonObject function = toolCall.getJsonObject("function");
-      String toolName = function.getString("name");
-      // Reverse-map the sanitized API name back to the real tool name (e.g. events_publish → events.publish)
-      toolName = apiNameToToolName.getOrDefault(toolName, toolName);
-      String argsStr = function.getString("arguments", "{}");
+      JsonObject function = toolCalls.getJsonObject(0).getJsonObject("function");
+      String apiName = function.getString("name");
+      JsonObject args = parseArguments(function.getString("arguments", "{}"));
 
-      JsonObject args;
-      try {
-        args = new JsonObject(argsStr);
-      } catch (Exception e) {
-        LOG.warning("Failed to parse function arguments as JSON: " + argsStr);
-        args = new JsonObject();
+      if (AgentSkills.ACTIVATE_TOOL.equals(apiName)) {
+        String skill = args.getString("name", "");
+        LOG.info("LLM decided: activate skill=" + skill);
+        return new JsonObject()
+            .put("intent", "ACTIVATE_SKILL")
+            .put("skill", skill)
+            .put("stop", false);
       }
 
-      // Determine if this should be the final step.
-      // Data gathering and notifications continue the investigation. A ticket
-      // or terminal domain event concludes it.
-      boolean stop = isTerminalTool(toolName);
+      if (AgentSkills.READ_FILE_TOOL.equals(apiName)) {
+        LOG.info("LLM decided: read skill file " + args.getString("skill") + "/" + args.getString("path"));
+        return new JsonObject()
+            .put("intent", "READ_SKILL_FILE")
+            .put("skill", args.getString("skill", ""))
+            .put("path", args.getString("path", ""))
+            .put("stop", false);
+      }
 
-      LOG.info("LLM decided: tool=" + toolName + " stop=" + stop
-          + " args=" + args.encode());
-
-      return new JsonObject()
+      // Reverse-map the sanitized API name back to the real tool name (e.g. events_publish → events.publish)
+      String toolName = apiNameToToolName.getOrDefault(apiName, apiName);
+      LOG.info("LLM decided: tool=" + toolName + " args=" + args.encode());
+      JsonObject command = new JsonObject()
           .put("intent", "CALL_TOOL")
           .put("tool", toolName)
           .put("args", args)
-          .put("stop", stop);
+          .put("stop", false);
+      // Text the model wrote alongside the tool call is its own explanation.
+      String reasoning = message.getString("content");
+      if (reasoning != null && !reasoning.isBlank()) {
+        command.put("reasoning", reasoning.strip());
+      }
+      return command;
     }
 
-    // Model returned a text response instead of a function call.
-    // Treat as a final "no-action" step — raise a ticket to escalate.
+    // No tool call: the model has finished the case.
     String content = message.getString("content", "");
-    LOG.warning("LLM returned text instead of tool call: " + content);
-
+    LOG.info("LLM finished with a text reply (" + content.length() + " chars)");
     return new JsonObject()
-        .put("intent", "CALL_TOOL")
-        .put("tool", "case.raiseTicket")
-        .put("args", new JsonObject()
-            .put("tradeId", "unknown")
-            .put("category", "Unresolved")
-            .put("summary", "LLM could not determine next action")
-            .put("detail", content))
+        .put("intent", "FINISH")
+        .put("message", content)
         .put("stop", true);
   }
 
-  /**
-   * Determines whether calling this tool should be the final step.
-   * Lookup, classify, and notification tools continue. Tickets and terminal
-   * domain events stop the loop.
-   */
-  private boolean isTerminalTool(String toolName) {
-    return switch (toolName) {
-      case "data.lookup", "case.classify", "comms.notify" -> false;
-      case "case.raiseTicket", "events.publish" -> true;
-      default -> true;
-    };
+  private static JsonObject parseArguments(String argsStr) {
+    try {
+      return new JsonObject(argsStr);
+    } catch (Exception e) {
+      LOG.warning("Failed to parse function arguments as JSON: " + argsStr);
+      return new JsonObject();
+    }
   }
 
   // ── Tool definitions for function-calling ─────────────────────────
@@ -251,6 +222,10 @@ public class OpenAiLlmClient implements LlmClient {
     JsonArray arr = new JsonArray();
     for (AgentTool tool : tools) {
       String apiName = tool.name().replace('.', '_');
+      if (AgentSkills.ACTIVATE_TOOL.equals(apiName) || AgentSkills.READ_FILE_TOOL.equals(apiName)) {
+        throw new IllegalArgumentException("Tool name '" + tool.name()
+            + "' is reserved for Agent Skills");
+      }
       reverseMap.put(apiName, tool.name());
       arr.add(new JsonObject()
           .put("type", "function")
@@ -262,26 +237,46 @@ public class OpenAiLlmClient implements LlmClient {
     return arr;
   }
 
-  // ── System prompt ─────────────────────────────────────────────────
+  private static JsonObject activateSkillTool(List<Skill> activatable) {
+    JsonArray names = new JsonArray();
+    activatable.forEach(skill -> names.add(skill.name()));
+    return new JsonObject()
+        .put("type", "function")
+        .put("function", new JsonObject()
+            .put("name", AgentSkills.ACTIVATE_TOOL)
+            .put("description", "Load the full instructions of an available skill.")
+            .put("parameters", new JsonObject()
+                .put("type", "object")
+                .put("properties", new JsonObject()
+                    .put("name", new JsonObject()
+                        .put("type", "string")
+                        .put("enum", names)
+                        .put("description", "Name of the skill to activate")))
+                .put("required", new JsonArray().add("name"))
+                .put("additionalProperties", false)));
+  }
 
-  private static String buildSystemPrompt(Collection<AgentTool> tools) {
-    StringBuilder sb = new StringBuilder();
-    sb.append("""
-        You are an expert trade-failure resolution agent at a financial institution.
-        Your job is to investigate trade settlement failures and take appropriate corrective \
-        actions using the tools available to you.
-
-        Always include the `tradeId` in tool arguments when available.
-        Keep reasoning focused on the trade data — do not speculate.
-
-        ## Tool instructions
-        """);
-    for (AgentTool tool : tools) {
-      String instr = tool.instructions();
-      if (instr != null && !instr.isBlank()) {
-        sb.append(instr).append("\n");
-      }
-    }
-    return sb.toString();
+  private static JsonObject readSkillFileTool(List<Skill> readable) {
+    JsonArray names = new JsonArray();
+    readable.forEach(skill -> names.add(skill.name()));
+    return new JsonObject()
+        .put("type", "function")
+        .put("function", new JsonObject()
+            .put("name", AgentSkills.READ_FILE_TOOL)
+            .put("description", "Read a file bundled with a loaded skill, by its path relative "
+                + "to the skill directory, as listed in that skill's <skill_resources>.")
+            .put("parameters", new JsonObject()
+                .put("type", "object")
+                .put("properties", new JsonObject()
+                    .put("skill", new JsonObject()
+                        .put("type", "string")
+                        .put("enum", names)
+                        .put("description", "Name of the skill that bundles the file"))
+                    .put("path", new JsonObject()
+                        .put("type", "string")
+                        .put("description", "Path relative to the skill directory, "
+                            + "e.g. references/guide.md")))
+                .put("required", new JsonArray().add("skill").add("path"))
+                .put("additionalProperties", false)));
   }
 }
