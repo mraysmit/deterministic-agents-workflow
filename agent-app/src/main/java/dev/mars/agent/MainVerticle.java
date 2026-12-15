@@ -6,6 +6,10 @@ import dev.mars.agent.config.LlmClientFactory;
 import dev.mars.agent.config.PipelineConfig;
 import dev.mars.agent.config.PipelineConfigLoader;
 import dev.mars.agent.config.McpConfig;
+import dev.mars.agent.config.A2aConfig;
+import dev.mars.agent.a2a.EventBusA2aAgent;
+import dev.mars.agent.api.EventPayloadValidator;
+import dev.mars.a2a.A2aServerVerticle;
 import dev.mars.agent.config.ToolFactory;
 import dev.mars.agent.event.EventSinkVerticle;
 import dev.mars.agent.llm.LlmClient;
@@ -78,6 +82,8 @@ import java.util.logging.LogManager;
  *       the pipeline is ready)</li>
  *   <li>{@link McpServerVerticle} (optional, only if MCP is enabled in
  *       config)</li>
+ *   <li>{@link A2aServerVerticle} (optional, only if A2A is enabled in
+ *       config; forwards to the same inbound address as the HTTP API)</li>
  * </ol>
  *
  * @see PipelineConfig
@@ -163,6 +169,14 @@ public class MainVerticle extends AbstractVerticle {
       childConfig.put("mcp.port", mcpCfg.port());
       childConfig.put("mcp.basePath", mcpCfg.basePath());
     }
+    A2aConfig a2aCfg = cfg.a2a();
+    boolean a2aOn = a2aCfg != null && a2aCfg.enabled();
+    if (a2aOn) {
+      childConfig.put("a2a.host", a2aCfg.host());
+      childConfig.put("a2a.port", a2aCfg.port());
+      childConfig.put("a2a.basePath", a2aCfg.basePath());
+      childConfig.put("a2a.authToken", a2aCfg.resolvedAuthToken());
+    }
     childConfig.mergeIn(config());
     DeploymentOptions childOpts = new DeploymentOptions().setConfig(childConfig);
 
@@ -193,6 +207,28 @@ public class MainVerticle extends AbstractVerticle {
         }
         LOG.info("MCP server not enabled — skipping");
         return Future.succeededFuture(id);
+      })
+      .compose(id -> {
+        if (!a2aOn) {
+          LOG.info("A2A server not enabled — skipping");
+          return Future.succeededFuture(id);
+        }
+        // Advertise the effective host/port/basePath (Vert.x config may
+        // override the YAML values, e.g. a2a.port=0 in tests).
+        A2aConfig effective = new A2aConfig(true,
+            childConfig.getString("a2a.host"),
+            childConfig.getInteger("a2a.port"),
+            childConfig.getString("a2a.basePath"),
+            "",
+            a2aCfg.agentName(), a2aCfg.agentDescription(), a2aCfg.agentVersion(),
+            a2aCfg.skills());
+        var a2aAgent = new EventBusA2aAgent(vertx, inbound,
+            new EventPayloadValidator(cfg.schema().allowedFields(), cfg.schema().requiredFields()),
+            cfg.http().requestTimeoutMs(),
+            EventBusA2aAgent.agentCard(effective));
+        LOG.info("A2A server enabled — deploying A2aServerVerticle on "
+            + effective.host() + ":" + effective.port());
+        return vertx.deployVerticle(new A2aServerVerticle(a2aAgent), childOpts);
       })
       .compose(id -> {
         LOG.info("Deploying PipelineUiVerticle on port " + childConfig.getInteger("ui.port", 8081));

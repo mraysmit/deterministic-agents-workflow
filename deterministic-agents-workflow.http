@@ -5,6 +5,7 @@
 @agentBase    = http://localhost:8080
 @mcpBase      = http://localhost:3001
 @mcpProtocol  = 2026-07-28
+@a2aBase      = http://localhost:3002
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -162,3 +163,48 @@ Mcp-Name: case.raiseTicket
     }
   }
 }
+
+
+# ══════════════════════════════════════════════════════════════════
+#  A2A — Agent2Agent v1.0 HTTP+JSON (mcp-vertx A2aServerVerticle)
+#  The trade failure goes in exactly one "data" part. Text parts are
+#  ignored; a message without a data part comes back REJECTED.
+#  Add "Authorization: Bearer <A2A_AUTH_TOKEN>" when a token is set.
+# ══════════════════════════════════════════════════════════════════
+
+### A2A 1) Discover the Agent Card
+GET {{a2aBase}}/.well-known/agent-card.json
+
+### A2A 2) Send a known failure (deterministic path, no LLM)
+POST {{a2aBase}}/a2a/message:send
+Content-Type: application/a2a+json
+A2A-Version: 1.0
+
+{
+  "message": {
+    "role": "ROLE_USER",
+    "messageId": "a2a-demo-1",
+    "parts": [
+      { "data": { "tradeId": "T-100", "reason": "Missing ISIN" } }
+    ]
+  }
+}
+
+### A2A 3) Send an unknown failure (agent path, needs OPENAI_API_KEY)
+POST {{a2aBase}}/a2a/message:send
+Content-Type: application/a2a+json
+A2A-Version: 1.0
+
+{
+  "message": {
+    "role": "ROLE_USER",
+    "messageId": "a2a-demo-2",
+    "parts": [
+      { "data": { "tradeId": "T-800", "reason": "OFAC screening flag on counterparty" } }
+    ]
+  }
+}
+
+### A2A 4) List tasks
+GET {{a2aBase}}/a2a/tasks
+A2A-Version: 1.0

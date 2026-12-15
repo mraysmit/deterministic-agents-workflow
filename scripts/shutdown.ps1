@@ -5,7 +5,7 @@
 #   .\scripts\shutdown.ps1
 # ─────────────────────────────────────────────────────────────────
 
-$ports = @(8080, 8081, 8082, 3001)
+$ports = @(8080, 8081, 8082, 3001, 3002)
 
 foreach ($port in $ports) {
     $conn = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue

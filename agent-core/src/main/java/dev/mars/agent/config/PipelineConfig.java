@@ -59,6 +59,8 @@ import java.util.List;
  * @param llm       LLM client configuration
  * @param mcp       MCP server configuration (nullable; {@code null} means
  *                  disabled)
+ * @param a2a       A2A server configuration (nullable; {@code null} means
+ *                  disabled)
  *
  * @see PipelineConfigLoader
  */
@@ -70,5 +72,6 @@ public record PipelineConfig(
     List<HandlerConfig> handlers,
     List<ToolConfig> tools,
     LlmConfig llm,
-    McpConfig mcp
+    McpConfig mcp,
+    A2aConfig a2a
 ) {}

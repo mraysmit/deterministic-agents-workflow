@@ -16,7 +16,7 @@
 
   <dependencies>
     <dependency>
-      <groupId>dev.mars</groupId>
+      <groupId>io.github.mraysmit</groupId>
       <artifactId>mcp-vertx</artifactId>
       <version>${mcp-vertx.version}</version>
     </dependency>

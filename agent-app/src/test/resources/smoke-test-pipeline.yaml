@@ -72,3 +72,13 @@ mcp:
   enabled: true
   port: 0
   basePath: ""
+
+a2a:
+  enabled: true
+  port: 0
+  agentName: "Trade failure triage (test)"
+  agentDescription: "Test configuration"
+  skills:
+    - id: "trade-failure-triage"
+      name: "Trade failure triage"
+      description: "Send one JSON data part with tradeId and reason."

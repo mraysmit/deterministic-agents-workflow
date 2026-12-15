@@ -8,6 +8,7 @@ A **multi-module Vert.x 5 project** demonstrating the hybrid deterministic-workf
   no offline or rule-based fallback — see [A note on stubs](#a-note-on-stubs).
 - **Tools are self-describing** with JSON Schema metadata aligned with MCP.
 - **mcp-vertx integration** exposes the same tools through stateless Streamable HTTP with schema validation, bounded concurrency, deadlines, and secure loopback defaults.
+- **A2A agent** — the whole pipeline is also reachable as an [Agent2Agent](https://a2a-protocol.org/) v1.0 agent, so other agents can discover it and hand it trade failures. See [A2A Server](#a2a-server).
 
 ## Modules
 
@@ -27,7 +28,8 @@ mcp-vertx/              # sibling dev.mars:mcp-vertx project
 ```
 
 ## Requirements
-- Java 25
+- JDK 27 to build and run. This project's own modules target Java 25, but
+  `mcp-vertx` 0.3.0 is compiled for release 27.
 - Maven 3.9+
 - The `mcp-vertx` repository checked out beside this repository, at
   `../mcp-vertx` (the root Maven reactor includes it directly)
@@ -51,12 +53,12 @@ Then use the supplied launcher:
 The launcher:
 
 - loads variables from the root `.env` file into the current application process;
-- selects the local Java 25 installation when it is available;
-- frees ports 8080, 8081, 8082, and 3001;
+- selects the local Java 27 installation (`%USERPROFILE%\.jdks\openjdk-27`) when it is available;
+- frees ports 8080, 8081, 8082, 3001, and 3002;
 - builds the modules with tests skipped; and
 - starts `dev.mars.agent.Main` from the `agent-app` module.
 
-To restart without rebuilding, or to stop all four services:
+To restart without rebuilding, or to stop all services:
 
 ```powershell
 .\scripts\run.ps1 -SkipBuild
@@ -86,6 +88,7 @@ make a billable network request. See [Test Coverage](#test-coverage).
 
 - Agent HTTP API: **http://localhost:8080** (override with `http.port` in `pipeline.yaml`)
 - MCP server: **http://localhost:3001** (override with `mcp.port` in `pipeline.yaml`)
+- A2A agent: **http://localhost:3002** (override with `a2a.port` in `pipeline.yaml`)
 
 ## Health Check
 ```bash
@@ -196,6 +199,24 @@ curl -s -X POST http://localhost:3001/mcp \
   -H 'Mcp-Name: case.raiseTicket' \
   -d '{"jsonrpc":"2.0","id":"call-1","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"curl","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}},"name":"case.raiseTicket","arguments":{"tradeId":"T-300","category":"ReferenceData","summary":"MCP test"}}}'
 ```
+
+### 10) A2A — send a trade failure from another agent
+
+```bash
+# Discover the Agent Card (public, no headers needed)
+curl -s http://localhost:3002/.well-known/agent-card.json | jq
+
+# Send a failure as a single JSON data part
+curl -s -X POST http://localhost:3002/a2a/message:send \
+  -H 'Content-Type: application/a2a+json' \
+  -H 'A2A-Version: 1.0' \
+  -d '{"message":{"role":"ROLE_USER","messageId":"m-1","parts":[{"data":{"tradeId":"T-100","reason":"Missing ISIN"}}]}}' | jq
+```
+
+The reply is a task in `TASK_STATE_COMPLETED` whose `result` artifact holds
+the same JSON the HTTP API would have returned. Change the reason to an
+unknown one (for example `"LEI not found in registry"`) to go through the
+agent path; that needs `OPENAI_API_KEY`.
 
 ---
 
@@ -323,6 +344,79 @@ mcp:
   basePath: ""     # URL prefix for MCP endpoints
 ```
 
+## A2A Server
+
+MCP lets a model call this application's *tools*. A2A lets another *agent*
+hand this application a whole piece of work and get the outcome back. The
+transport is `A2aServerVerticle` from the sibling `mcp-vertx` project; this
+repository supplies `EventBusA2aAgent` (in `agent-core`), which forwards each
+message to the pipeline's inbound event-bus address — the same one
+`HttpApiVerticle` uses.
+
+```
+A2A client ──► A2aServerVerticle ──► EventBusA2aAgent ──► trade.failures
+                 (mcp-vertx)            (agent-core)            │
+                                                  DeterministicFailureProcessorVerticle
+                                                     (known → handler, unknown → agent)
+```
+
+So an A2A caller gets the same deterministic-first routing and the same
+field allow-list as an HTTP caller.
+
+### Request and response
+
+- The trade failure goes in **exactly one data part** (a JSON object).
+  Text parts are ignored: free text is never interpreted, because doing so
+  would need the LLM before the deterministic check.
+- Every call returns a task in a terminal state:
+
+| State | When | Content |
+|---|---|---|
+| `TASK_STATE_COMPLETED` | The pipeline replied | `result` artifact with the pipeline's JSON reply |
+| `TASK_STATE_REJECTED` | No single data part, or required fields missing | Status message explains why; nothing was dispatched |
+| `TASK_STATE_FAILED` | Handler error, agent error, or timeout (`http.requestTimeoutMs`) | Status message with the error |
+
+The call is synchronous: the HTTP response is written when the pipeline
+replies, which can take up to the agent timeout on the agent path. Tasks can
+be fetched afterwards with `GET /a2a/tasks/{id}` and listed with
+`GET /a2a/tasks`; they are held in memory and lost on restart. Streaming,
+cancellation and push notifications are not advertised.
+
+### Endpoints
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/.well-known/agent-card.json` | Public Agent Card |
+| `POST` | `/a2a/message:send` | Send a trade failure |
+| `GET` | `/a2a/tasks/{id}` | Fetch a task |
+| `GET` | `/a2a/tasks` | List tasks |
+
+Operational routes require the `A2A-Version: 1.0` header.
+
+### Configuration
+
+```yaml
+a2a:
+  enabled: true
+  host: "127.0.0.1"               # non-loopback requires authToken
+  port: 3002
+  basePath: "/a2a"
+  authToken: "${A2A_AUTH_TOKEN}"  # Bearer token; unset = none (loopback only)
+  agentName: "Trade failure triage"
+  agentDescription: "..."
+  agentVersion: "0.1.0"
+  skills:
+    - id: "trade-failure-triage"
+      name: "Trade failure triage"
+      description: "..."
+      tags: [...]
+      examples: [...]
+```
+
+The Agent Card advertises `http://<host>:<port><basePath>`. Put TLS and a
+public URL at a reverse proxy if the agent is reached from outside the
+machine.
+
 ## How This Demonstrates MCP
 
 This project integrates the standalone `mcp-vertx` implementation and adapts
@@ -436,6 +530,8 @@ MCP-compatible function-calling requires no changes to the tool layer.
 |---|---|---|
 | `McpServerVerticle` | sibling `mcp-vertx` | Current MCP transport, validation, security, deadlines, and concurrency controls |
 | `AgentTool` adapter | `agent-core` | Bridges agent context/instructions to the `mcp-vertx` `Tool` SPI |
+| `A2aServerVerticle` | sibling `mcp-vertx` | A2A v1.0 HTTP+JSON transport, Agent Card, task store, bearer auth |
+| `EventBusA2aAgent` | `agent-core` | A2A agent that forwards data-part messages to the pipeline's inbound address |
 | `ToolRegistry` | sibling `mcp-vertx` | Tool registration, schema compilation, and allow-listing |
 | `DeterministicFailureProcessorVerticle` | `agent-core` | Normal service — fast, predictable, strategy-pattern handlers |
 | `AgentRunnerVerticle` | `agent-core` | Step-limited agent runner + tool dispatch (MCP client pattern) |
@@ -479,7 +575,9 @@ Coverage by module:
   packaging, and optional A2A behavior from the standalone sibling project
 
 **agent-core**
-- Config record validation and defensive copying (`HttpConfig`, `McpConfig`, `LlmConfig`, `HandlerConfig`, `SchemaConfig`)
+- Config record validation and defensive copying (`HttpConfig`, `McpConfig`, `A2aConfig`, `LlmConfig`, `HandlerConfig`, `SchemaConfig`)
+- `EventBusA2aAgent` — payload extraction and sanitising, completed /
+  rejected / failed / timed-out tasks, and Agent Card construction
 - `OpenAiLlmClient` request/response mapping through a local protocol fixture,
   construction, and unreachable-endpoint handling
 - `InMemoryMemoryStore` lifecycle and case isolation
@@ -497,6 +595,9 @@ Coverage by module:
 - `LookupTool` — scenario-specific fixture data for all trade ID ranges (sanctions screening, multi-leg structures, credit/netting data)
 - `LlmClientFactory` — `openai` param validation, and that `stub` is rejected
 - Smoke test, deterministic path (hermetic); agent path (live tier)
+- `WorkflowA2aIntegrationTest` — full pipeline over the A2A wire format:
+  Agent Card discovery, a deterministic failure completing, task retrieval,
+  and a text-only message being rejected (hermetic)
 
 ## Logging
 

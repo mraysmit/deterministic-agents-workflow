@@ -108,3 +108,36 @@ mcp:
   enabled: true
   port: 3001
   basePath: ""
+
+# ── A2A server ──────────────────────────────────────────────────────
+# When enabled, exposes this pipeline as an A2A v1.0 agent through the
+# sibling mcp-vertx A2aServerVerticle, so other agents can hand it work.
+# Each message must carry the trade failure as exactly one JSON data part;
+# it goes to the same inbound address as the HTTP API, so the same field
+# allow-list and deterministic-first routing apply. Free text is ignored.
+#
+# Endpoints:
+#   GET  /.well-known/agent-card.json   — public Agent Card
+#   POST <basePath>/message:send        — send a trade failure (A2A-Version: 1.0)
+#   GET  <basePath>/tasks/{id}          — fetch a task
+#   GET  <basePath>/tasks               — list tasks
+#
+# Binding to a non-loopback host requires authToken. "${A2A_AUTH_TOKEN}"
+# resolves from the environment; unset means no token (loopback only).
+a2a:
+  enabled: true
+  host: "127.0.0.1"
+  port: 3002
+  basePath: "/a2a"
+  authToken: "${A2A_AUTH_TOKEN}"
+  agentName: "Trade failure triage"
+  agentDescription: "Resolves known trade failures with deterministic handlers and sends unknown ones to an LLM agent that investigates, classifies and escalates."
+  agentVersion: "0.1.0"
+  skills:
+    - id: "trade-failure-triage"
+      name: "Trade failure triage"
+      description: "Send one data part with a JSON trade failure event. Required fields: tradeId, reason. Optional: altIds, counterparty, instrument, notional, currency, settlementDate, book, venue. Returns a task whose 'result' artifact holds the pipeline's JSON reply."
+      tags: ["trade", "settlement", "operations"]
+      examples:
+        - '{"tradeId":"T-100","reason":"Missing ISIN"}'
+        - '{"tradeId":"T-800","reason":"OFAC screening flag on counterparty"}'

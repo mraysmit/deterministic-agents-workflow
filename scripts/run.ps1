@@ -13,12 +13,12 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 
-# ── Ensure Java 25 is used (matches maven.compiler.release=25) ───
-$java25 = "$env:USERPROFILE\.jdks\openjdk-25"
-if (Test-Path $java25) {
-    $env:JAVA_HOME = $java25
-    $env:PATH = "$java25\bin;" + $env:PATH
-    Write-Host "  JAVA_HOME set to $java25" -ForegroundColor DarkGray
+# ── Ensure Java 27 is used (mcp-vertx 0.3.0 is compiled for release 27) ──
+$java27 = "$env:USERPROFILE\.jdks\openjdk-27"
+if (Test-Path $java27) {
+    $env:JAVA_HOME = $java27
+    $env:PATH = "$java27\bin;" + $env:PATH
+    Write-Host "  JAVA_HOME set to $java27" -ForegroundColor DarkGray
 }
 
 # ── UTF-8 console encoding (prevents ? for Unicode chars) ────────
@@ -50,7 +50,7 @@ if (-not $env:OPENAI_API_KEY) {
 }
 
 # ── Kill any previous instances on our ports ─────────────────────
-$ports = @(8080, 8081, 8082, 3001)
+$ports = @(8080, 8081, 8082, 3001, 3002)
 foreach ($port in $ports) {
     $conn = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
     if ($conn) {
@@ -78,7 +78,8 @@ try {
     Write-Host "  API:        http://localhost:8080"
     Write-Host "  Pipeline UI: http://localhost:8081/pipeline"
     Write-Host "  Workflow UI: http://localhost:8082/workflow"
-    Write-Host "  MCP Server:  http://localhost:3001"
+    Write-Host "  MCP Server:  http://localhost:3001/mcp"
+    Write-Host "  A2A Agent:   http://localhost:3002/.well-known/agent-card.json"
     Write-Host ""
     mvn exec:java "-Dexec.mainClass=dev.mars.agent.Main" "-Dexec.jvmArgs=-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8" -pl agent-app
 } finally {
