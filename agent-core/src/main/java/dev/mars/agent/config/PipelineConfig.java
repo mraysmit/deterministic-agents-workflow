@@ -28,8 +28,9 @@ import java.util.List;
  *   requiredFields: [tradeId, reason]
  *
  * agent:
- *   maxSteps: 5
+ *   definition: "agents/trade-failure-triage.md"
  *   timeoutMs: 60000
+ *   skillPaths: []
  *
  * handlers:
  *   - reason: "Missing ISIN"
