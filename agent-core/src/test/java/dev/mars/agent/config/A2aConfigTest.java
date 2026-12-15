@@ -13,8 +13,7 @@ class A2aConfigTest {
       new A2aSkillConfig("triage", "Triage", "Triages failures", null, null));
 
   private static A2aConfig enabled(String authToken) {
-    return new A2aConfig(true, null, 3002, null, authToken,
-        "Agent", "Does things", null, SKILLS);
+    return new A2aConfig(true, null, 3002, null, authToken, null, SKILLS);
   }
 
   @Test
@@ -28,31 +27,27 @@ class A2aConfigTest {
 
   @Test
   void negative_port_throws() {
-    assertThrows(IllegalArgumentException.class, () -> new A2aConfig(
-        false, null, -1, null, null, null, null, null, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> new A2aConfig(false, null, -1, null, null, null, null));
   }
 
   @Test
-  void disabled_config_needs_no_card_details() {
-    var cfg = new A2aConfig(false, null, 3002, null, null, null, null, null, null);
+  void disabled_config_needs_no_skills() {
+    var cfg = new A2aConfig(false, null, 3002, null, null, null, null);
     assertFalse(cfg.enabled());
     assertEquals(List.of(), cfg.skills());
   }
 
   @Test
-  void enabled_config_requires_name_description_and_a_skill() {
-    assertThrows(IllegalArgumentException.class, () -> new A2aConfig(
-        true, null, 3002, null, null, " ", "desc", null, SKILLS));
-    assertThrows(IllegalArgumentException.class, () -> new A2aConfig(
-        true, null, 3002, null, null, "name", null, null, SKILLS));
-    assertThrows(IllegalArgumentException.class, () -> new A2aConfig(
-        true, null, 3002, null, null, "name", "desc", null, List.of()));
+  void enabled_config_requires_a_skill() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new A2aConfig(true, null, 3002, null, null, null, List.of()));
   }
 
   @Test
   void skills_are_defensively_copied() {
     var skills = new ArrayList<>(SKILLS);
-    var cfg = new A2aConfig(true, null, 3002, null, null, "Agent", "desc", null, skills);
+    var cfg = new A2aConfig(true, null, 3002, null, null, null, skills);
     skills.clear();
     assertEquals(1, cfg.skills().size());
     assertThrows(UnsupportedOperationException.class, () -> cfg.skills().clear());
