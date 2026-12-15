@@ -62,28 +62,9 @@ public class ClassifyTool implements AgentTool {
   }
 
   @Override
-  public String instructions() {
-    return """
-        ### case.classify
-        Use this AFTER data.lookup to categorise the failure. Always include a clear `reason`.
-        Categories:
-        - `ReferenceData`   — missing or invalid LEI, ISIN, counterparty data
-        - `Settlement`      — amount mismatch, unmatched settlement, failed CSD instruction
-        - `Duplicate`       — probable duplicate detected via relatedTrades matchScore > 0.95
-        - `Compliance`      — sanctions, AML, or regulatory hold
-        - `Regulatory`      — deadline breach, reporting obligation missed
-        - `CreditRisk`      — counterparty credit event or rating downgrade
-        Severity rules:
-        - LOW      — minor data gap, no financial exposure, auto-remediable
-        - MEDIUM   — data mismatch, manual correction needed, exposure < $500k
-        - HIGH     — counterparty or settlement issue, exposure > $500k or deadline risk
-        - CRITICAL — sanctions hit, credit event, cascading failure, or regulatory breach
-        """;
-  }
-
-  @Override
   public String description() {
-    return "Classifies a trade failure by category and severity based on the gathered data.";
+    return "Records the category and severity of a trade failure and publishes a "
+        + "FailureClassified event. Returns the classification with a confidence score.";
   }
 
   @Override
@@ -96,15 +77,22 @@ public class ClassifyTool implements AgentTool {
                 .put("description", "The trade identifier"))
             .put("category", new JsonObject()
                 .put("type", "string")
-                .put("description", "Failure category, e.g. ReferenceData, Settlement, Compliance"))
+                .put("enum", categories())
+                .put("description", "Failure category"))
             .put("severity", new JsonObject()
                 .put("type", "string")
                 .put("enum", new JsonArray().add("LOW").add("MEDIUM").add("HIGH").add("CRITICAL"))
                 .put("description", "Severity assessment"))
             .put("reason", new JsonObject()
                 .put("type", "string")
-                .put("description", "Explanation for the classification")))
+                .put("description", "Explanation for the classification, citing the data it is based on")))
         .put("required", new JsonArray().add("tradeId").add("category").add("severity"));
+  }
+
+  /** The failure categories shared by {@code case.classify} and {@code case.raiseTicket}. */
+  public static JsonArray categories() {
+    return new JsonArray().add("ReferenceData").add("Settlement").add("Duplicate")
+        .add("Compliance").add("Regulatory").add("CreditRisk");
   }
 
   @Override
