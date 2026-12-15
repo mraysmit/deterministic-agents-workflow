@@ -69,7 +69,7 @@ class AgentRunnerVerticleTest {
 
   @Test
   void step_limit_is_enforced(Vertx vertx, VertxTestContext ctx) {
-    // LLM always says "don't stop" → will hit step limit
+    // LLM always says "don't stop" → will hit the turn limit
     LlmClient llm = (event, state) -> Future.succeededFuture(new JsonObject()
         .put("intent", "CALL_TOOL")
         .put("tool", "test.tool")
@@ -81,7 +81,7 @@ class AgentRunnerVerticleTest {
         "test.agent.limit", llm, tools, new InMemoryMemoryStore(), "tradeId");
 
     var opts = new DeploymentOptions().setConfig(
-        new JsonObject().put("agent.max.steps", 2));
+        new JsonObject().put("agent.max.turns", 2));
 
     vertx.deployVerticle(verticle, opts).compose(id ->
       vertx.eventBus().request("test.agent.limit",
@@ -89,7 +89,7 @@ class AgentRunnerVerticleTest {
     ).onSuccess(reply -> {
       JsonObject body = (JsonObject) reply.body();
       assertEquals("error", body.getString("status"));
-      assertTrue(body.getString("reason").contains("Step limit"));
+      assertTrue(body.getString("reason").contains("Turn limit"));
       ctx.completeNow();
     }).onFailure(ctx::failNow);
   }
