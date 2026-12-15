@@ -11,6 +11,7 @@
 
   <modules>
     <module>../mcp-vertx</module>
+    <module>mcp-client</module>
     <module>agent-core</module>
     <module>agent-app</module>
   </modules>
