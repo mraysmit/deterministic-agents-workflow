@@ -80,11 +80,12 @@ public final class EventBusA2aAgent implements A2aAgent {
   }
 
   /**
-   * Builds the Agent Card from configuration. The advertised interface URL
+   * Builds the Agent Card from configuration, with the name and description
+   * of the agent definition. The advertised interface URL
    * is {@code http://<host>:<port><basePath>}; put a reverse proxy's public
    * URL in front of it in deployments that need one.
    */
-  public static AgentCard agentCard(A2aConfig cfg) {
+  public static AgentCard agentCard(A2aConfig cfg, String name, String description) {
     List<AgentSkill> skills = cfg.skills().stream()
         .map(skill -> AgentSkill.builder()
             .id(skill.id())
@@ -98,8 +99,8 @@ public final class EventBusA2aAgent implements A2aAgent {
         .toList();
     String url = "http://" + cfg.host() + ":" + cfg.port() + cfg.basePath();
     return AgentCard.builder()
-        .name(cfg.agentName())
-        .description(cfg.agentDescription())
+        .name(name)
+        .description(description)
         .version(cfg.agentVersion())
         .capabilities(AgentCapabilities.builder()
             .streaming(false)
