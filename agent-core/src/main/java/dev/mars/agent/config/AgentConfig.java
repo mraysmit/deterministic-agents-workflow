@@ -1,17 +1,38 @@
 package dev.mars.agent.config;
 
+import java.util.List;
+
 /**
- * Agent runner configuration.
+ * Agent runtime configuration. What the agent <em>is</em> — its prompt,
+ * model, tool allow-list, turn limit and preloaded skills — lives in the
+ * agent definition file; this record holds where to find it and the
+ * deployment settings around it.
  *
- * @param maxSteps  maximum iterative steps before safety stop
- * @param timeoutMs total agent execution budget in milliseconds
+ * <h2>Example YAML</h2>
+ * <pre>
+ * agent:
+ *   definition: "agents/trade-failure-triage.md"
+ *   timeoutMs: 60000
+ *   skillPaths: ["/etc/trade-agent/skills"]
+ * </pre>
+ *
+ * @param definition path to the agent definition (Markdown with YAML
+ *                   frontmatter); a filesystem path if it exists, otherwise
+ *                   a classpath resource
+ * @param timeoutMs  total agent execution budget per case, in milliseconds
+ * @param skillPaths extra directories of Agent Skills; they override bundled
+ *                   skills (classpath {@code skills/}) with the same name
  */
 public record AgentConfig(
-    int maxSteps,
-    long timeoutMs
+    String definition,
+    long timeoutMs,
+    List<String> skillPaths
 ) {
   public AgentConfig {
-    if (maxSteps <= 0) throw new IllegalArgumentException("maxSteps must be > 0");
+    if (definition == null || definition.isBlank()) {
+      throw new IllegalArgumentException("definition is required");
+    }
     if (timeoutMs <= 0) throw new IllegalArgumentException("timeoutMs must be > 0");
+    skillPaths = skillPaths == null ? List.of() : List.copyOf(skillPaths);
   }
 }
