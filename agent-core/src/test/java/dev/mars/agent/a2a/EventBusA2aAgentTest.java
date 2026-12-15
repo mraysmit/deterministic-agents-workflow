@@ -33,14 +33,13 @@ class EventBusA2aAgentTest {
   private static final EventPayloadValidator VALIDATOR = new EventPayloadValidator(
       Set.of("tradeId", "reason", "book"), Set.of("tradeId", "reason"));
 
-  private static final A2aConfig CONFIG = new A2aConfig(true, "127.0.0.1", 3002, "/a2a", "",
-      "Test agent", "Test description", "2.0.0",
+  private static final A2aConfig CONFIG = new A2aConfig(true, "127.0.0.1", 3002, "/a2a", "", "2.0.0",
       List.of(new A2aSkillConfig("triage", "Triage", "Triages failures",
           List.of("trade"), List.of("{\"tradeId\":\"T-1\"}"))));
 
   private static EventBusA2aAgent agent(Vertx vertx, long timeoutMs) {
     return new EventBusA2aAgent(vertx, ADDRESS, VALIDATOR, timeoutMs,
-        EventBusA2aAgent.agentCard(CONFIG));
+        EventBusA2aAgent.agentCard(CONFIG, "Test agent", "Test description"));
   }
 
   private static MessageSendParams send(String contextId, Part<?>... parts) {
@@ -59,7 +58,7 @@ class EventBusA2aAgentTest {
 
   @Test
   void agent_card_reflects_configuration() {
-    AgentCard card = EventBusA2aAgent.agentCard(CONFIG);
+    AgentCard card = EventBusA2aAgent.agentCard(CONFIG, "Test agent", "Test description");
     assertEquals("Test agent", card.name());
     assertEquals("2.0.0", card.version());
     assertFalse(card.capabilities().streaming());
