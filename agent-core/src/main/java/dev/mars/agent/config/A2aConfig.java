@@ -19,8 +19,6 @@ import java.util.List;
  *   port: 3002
  *   basePath: "/a2a"
  *   authToken: "${A2A_AUTH_TOKEN}"
- *   agentName: "Trade failure triage"
- *   agentDescription: "Resolves known trade failures deterministically ..."
  *   agentVersion: "1.0.0"
  *   skills:
  *     - id: "trade-failure-triage"
@@ -40,11 +38,11 @@ import java.util.List;
  * @param authToken        bearer token for operational routes; empty means
  *                         none. {@code ${ENV_VAR}} is resolved by
  *                         {@link #resolvedAuthToken()}
- * @param agentName        Agent Card name
- * @param agentDescription Agent Card description
  * @param agentVersion     Agent Card version; defaults to {@code 1.0.0}
- * @param skills           skills advertised on the Agent Card (at least one
- *                         when enabled)
+ * @param skills           A2A skills (capabilities advertised to other
+ *                         agents — not Agent Skills) on the Agent Card; at
+ *                         least one when enabled. The card's name and
+ *                         description come from the agent definition.
  */
 public record A2aConfig(
     boolean enabled,
@@ -52,8 +50,6 @@ public record A2aConfig(
     int port,
     String basePath,
     String authToken,
-    String agentName,
-    String agentDescription,
     String agentVersion,
     List<A2aSkillConfig> skills
 ) {
@@ -65,13 +61,6 @@ public record A2aConfig(
     if (agentVersion == null || agentVersion.isBlank()) agentVersion = "1.0.0";
     skills = skills == null ? List.of() : List.copyOf(skills);
     if (enabled) {
-      if (agentName == null || agentName.isBlank()) {
-        throw new IllegalArgumentException("agentName is required when A2A is enabled");
-      }
-      if (agentDescription == null || agentDescription.isBlank()) {
-        throw new IllegalArgumentException(
-            "agentDescription is required when A2A is enabled");
-      }
       if (skills.isEmpty()) {
         throw new IllegalArgumentException(
             "at least one skill is required when A2A is enabled");
