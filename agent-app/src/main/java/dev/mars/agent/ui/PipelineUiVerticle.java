@@ -1,6 +1,9 @@
 package dev.mars.agent.ui;
 
 import dev.mars.agent.config.PipelineConfig;
+import dev.mars.agent.definition.AgentDefinition;
+import dev.mars.agent.skills.Skill;
+import dev.mars.agent.skills.SkillCatalog;
 import dev.mars.agent.tool.AgentTool;
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Promise;
@@ -9,7 +12,6 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.Router;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.logging.Logger;
 
 /**
@@ -37,14 +39,15 @@ public class PipelineUiVerticle extends AbstractVerticle {
 
   private final PipelineConfig pipelineConfig;
   private final Collection<AgentTool> tools;
+  private final AgentDefinition definition;
+  private final SkillCatalog skills;
 
-  public PipelineUiVerticle(PipelineConfig pipelineConfig) {
-    this(pipelineConfig, Collections.emptyList());
-  }
-
-  public PipelineUiVerticle(PipelineConfig pipelineConfig, Collection<AgentTool> tools) {
+  public PipelineUiVerticle(PipelineConfig pipelineConfig, Collection<AgentTool> tools,
+                            AgentDefinition definition, SkillCatalog skills) {
     this.pipelineConfig = pipelineConfig;
     this.tools = tools;
+    this.definition = definition;
+    this.skills = skills;
   }
 
   @Override
@@ -129,7 +132,7 @@ public class PipelineUiVerticle extends AbstractVerticle {
   }
 
   /** Convert the PipelineConfig into a JsonObject for the UI. */
-  private static JsonObject toJson(PipelineConfig cfg) {
+  private JsonObject toJson(PipelineConfig cfg) {
     JsonObject json = new JsonObject();
 
     // addresses
@@ -151,8 +154,22 @@ public class PipelineUiVerticle extends AbstractVerticle {
         .put("requiredFields", new JsonArray(cfg.schema().requiredFields().stream().toList())));
 
     // agent
+    JsonArray skillList = new JsonArray();
+    for (Skill skill : skills.all()) {
+      skillList.add(new JsonObject()
+          .put("name", skill.name())
+          .put("description", skill.description())
+          .put("preloaded", definition.skills().contains(skill.name())));
+    }
     json.put("agent", new JsonObject()
-        .put("maxSteps", cfg.agent().maxSteps())
+        .put("name", definition.name())
+        .put("description", definition.description())
+        .put("definition", definition.source())
+        .put("model", definition.model())
+        .put("maxTurns", definition.maxTurns())
+        .put("tools", new JsonArray(definition.allowedTools(
+            tools.stream().map(AgentTool::name).collect(java.util.stream.Collectors.toSet()))))
+        .put("skills", skillList)
         .put("timeoutMs", cfg.agent().timeoutMs()));
 
     // handlers

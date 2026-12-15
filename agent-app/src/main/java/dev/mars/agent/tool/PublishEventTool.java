@@ -49,26 +49,9 @@ public class PublishEventTool implements AgentTool {
   }
 
   @Override
-  public String instructions() {
-    return """
-        ### events.publish
-        Emit a domain event so downstream systems can react autonomously.
-        Use these event types based on the situation:
-        - `TradeEscalated`    — general escalation for HIGH severity failures
-        - `ComplianceHold`    — REQUIRED for any sanctions or AML issue (CRITICAL)
-        - `CreditReview`      — REQUIRED when a counterparty credit event is detected
-        - `RegulatoryBreach`  — REQUIRED when a regulatory reporting deadline is missed
-        - `DuplicateSuspect`  — when a probable duplicate trade is detected
-        - `SettlementFailed`  — when a settlement instruction has definitively failed
-        Always include `tradeId` and a `reason` field in the event payload.
-        Publish events BEFORE raising tickets so downstream systems are notified promptly.
-        Publishing an event is a terminal action for compliance/credit events.
-        """;
-  }
-
-  @Override
   public String description() {
-    return "Publishes a domain event to the event bus for downstream consumers.";
+    return "Publishes a domain event for downstream systems to react to. "
+        + "Returns the published event with its correlation and case IDs.";
   }
 
   @Override
@@ -78,14 +61,17 @@ public class PublishEventTool implements AgentTool {
       .put("properties", new JsonObject()
         .put("type", new JsonObject()
           .put("type", "string")
-          .put("description", "The event type, e.g. TradeEscalated"))
+          .put("enum", new io.vertx.core.json.JsonArray()
+              .add("TradeEscalated").add("ComplianceHold").add("CreditReview")
+              .add("RegulatoryBreach").add("DuplicateSuspect").add("SettlementFailed"))
+          .put("description", "The domain event type downstream systems react to"))
         .put("tradeId", new JsonObject()
           .put("type", "string")
           .put("description", "The trade identifier"))
         .put("reason", new JsonObject()
           .put("type", "string")
           .put("description", "The reason for the event")))
-      .put("required", new io.vertx.core.json.JsonArray().add("type"));
+      .put("required", new io.vertx.core.json.JsonArray().add("type").add("tradeId").add("reason"));
   }
 
   @Override

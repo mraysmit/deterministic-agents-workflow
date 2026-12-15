@@ -42,7 +42,7 @@ schema:
     - reason
 
 agent:
-  maxSteps: 8
+  definition: "agents/trade-failure-triage.md"
   timeoutMs: 60000
 
 handlers:
@@ -66,7 +66,6 @@ llm:
   params:
     endpoint: "https://api.openai.com/v1"
     apiKey: "sk-test-literal-never-used"
-    model: "gpt-4o"
 
 mcp:
   enabled: true
@@ -76,8 +75,6 @@ mcp:
 a2a:
   enabled: true
   port: 0
-  agentName: "Trade failure triage (test)"
-  agentDescription: "Test configuration"
   skills:
     - id: "trade-failure-triage"
       name: "Trade failure triage"

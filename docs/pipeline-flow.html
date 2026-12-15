@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade failure pipeline flow</title>
+<meta name="claude:search" content="An animated architecture diagram of a Vert.x trade-failure pipeline. A glowing packet travels between components as you play or step through four scenarios: a known failure handled by a fixed handler, an unknown failure handled by an LLM agent loop over tools, a request from another agent over A2A, and a direct MCP tool call. Each step is narrated beside the diagram, like an interactive system flow chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#121110,#ece8e2);--panel:light-dark(#fff,#211e1b);--mut:light-dark(#5f5a53,#a39b91);--line:light-dark(#9a948b,#5c5650);--acc:light-dark(#c8371e,#e5583c);--soft:light-dark(#f8e1da,#3b201a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{padding-bottom:0 !important}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
+header p{margin:0;max-width:66ch;color:var(--mut);font-size:17px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:6px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:var(--panel)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.play{display:flex;gap:6px}
+.play #play{background:var(--acc);border-color:var(--acc);color:#fff;min-width:96px;font-weight:700}
+.grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0;background:var(--panel);border-radius:8px;padding:12px}
+.scroll{overflow-x:auto}
+svg{display:block;width:100%;min-width:680px;height:auto}
+figcaption{font-size:14px;color:var(--mut);padding:8px 6px 2px}
+.n rect{fill:var(--panel);stroke:var(--ink);stroke-width:1.5;transition:fill .25s,stroke .25s}
+.n.on rect{fill:var(--soft);stroke:var(--acc);stroke-width:2.5}
+.n .t{font-size:17px;font-weight:700;fill:var(--ink)}
+.n .s{font-size:13.5px;fill:var(--mut)}
+.e{fill:none;stroke:var(--line);stroke-width:1.5}
+.e.d{stroke-dasharray:5 4}
+.el{font-size:13px;fill:var(--mut)}
+.ah{fill:var(--line)}
+#pk circle{fill:var(--acc)}
+#pk .halo{fill:var(--acc);opacity:.22}
+#pk text{font-size:14px;font-weight:700;fill:var(--acc);paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
+aside{background:var(--panel);border-radius:8px;padding:18px 18px 8px}
+aside h2{font-size:20px;line-height:1.2;margin:0 0 2px}
+.case{margin:0 0 4px;font-weight:500}
+.note{margin:0 0 12px;font-size:13px;color:var(--mut)}
+ol{margin:0;padding:0;list-style:none;counter-reset:s}
+ol li{counter-increment:s;display:grid;grid-template-columns:28px minmax(0,1fr);gap:6px;padding:9px 8px;border-radius:6px;font-size:15px;line-height:1.45;color:var(--mut);cursor:pointer}
+ol li::before{content:counter(s);font-weight:700;color:var(--mut)}
+ol li.on{background:var(--soft);color:var(--ink)}
+ol li.on::before{color:var(--acc)}
+ol li.done{color:var(--ink)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 28px;margin-top:8px}
+.legend div{font-size:15px}
+.legend b{display:block;font-size:16px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>How a trade failure moves through the pipeline</h1>
+<p>Known reasons go to a fixed handler and never reach a model. Unknown ones go to an LLM agent that calls tools turn by turn until it answers in text. Pick a path and play it.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="ctl">
+  <div class="tabs" id="tabs"></div>
+  <div class="play">
+    <button id="play" type="button">Pause</button>
+    <button id="step" type="button">Step</button>
+    <button id="restart" type="button">Restart</button>
+  </div>
+</div>
+<div class="grid">
+  <figure>
+    <div class="scroll">
+      <svg id="dg" viewBox="0 0 1000 520" role="img" aria-label="Diagram: HTTP, A2A and MCP entry points on the left; the processor routes known failures to fixed handlers and unknown ones to the agent runner, which loops with the LLM and calls tools; handlers and tools publish to the event sink."></svg>
+    </div>
+    <figcaption>Boxes are the app's verticals and services. Dashed lines are fire-and-forget events on <code>events.out</code>; solid lines are request and reply.</figcaption>
+  </figure>
+  <aside>
+    <h2 id="sname"></h2>
+    <p class="case" id="scase"></p>
+    <p class="note" id="snote"></p>
+    <ol id="steps"></ol>
+  </aside>
+</div>
+</div></main>
+
+<section class="band" style="padding-top:0"><div class="wrap legend">
+  <div><b>Configured, not coded</b>Addresses, handlers, tools, the LLM, and the MCP and A2A servers are wired from <code>pipeline.yaml</code>.</div>
+  <div><b>The agent is a Markdown file</b><code>agents/trade-failure-triage.md</code> sets the prompt, model, tool allow-list, turn limit and preloaded skills.</div>
+  <div><b>One set of tools, three callers</b>The agent, MCP clients and the event sink all see the same five tools, each checked against its JSON schema.</div>
+</div></section>
+
+<script>
+{
+const N={
+  http:{x:110,y:170,t:'HTTP API',s:'POST /trade/failures'},
+  a2a:{x:110,y:310,t:'A2A server',s:'message:send · :3002'},
+  mcpc:{x:110,y:470,t:'MCP client',s:'e.g. mcp-client module'},
+  proc:{x:350,y:240,t:'Processor',s:'trade.failures'},
+  handler:{x:600,y:100,t:'Failure handlers',s:'lookup-enrich · escalate'},
+  runner:{x:600,y:270,t:'Agent runner',s:'agent.required'},
+  llm:{x:870,y:270,t:'LLM',s:'OpenAI · gpt-4o'},
+  defn:{x:870,y:100,t:'Definition + skills',s:'triage.md · 3 skills'},
+  mcps:{x:350,y:470,t:'MCP server',s:'mcp-vertx · :3001'},
+  tools:{x:600,y:470,t:'Agent tools',s:'5 tools, schema-checked'},
+  sink:{x:870,y:470,t:'Event sink',s:'events.out'}
+};
+const E={
+  http_proc:[[200,170],[230,170],[230,225],[260,225]],
+  a2a_proc:[[200,310],[230,310],[230,255],[260,255]],
+  proc_handler:[[440,225],[470,225],[470,100],[510,100]],
+  proc_runner:[[440,255],[470,255],[470,270],[510,270]],
+  runner_llm:[[690,258],[780,258]],
+  llm_runner:[[780,282],[690,282]],
+  defn_llm:[[870,133],[870,237]],
+  runner_tools:[[588,303],[588,437]],
+  tools_runner:[[612,437],[612,303]],
+  tools_sink:[[690,470],[780,470]],
+  handler_sink:[[600,67],[600,22],[984,22],[984,470],[960,470]],
+  mcpc_mcps:[[200,470],[260,470]],
+  mcps_tools:[[440,470],[510,470]]
+};
+const DASH=['tools_sink','handler_sink'];
+const L=[
+  ['known reason',478,165,'start'],['unknown',446,292,'start'],
+  ['prompt',735,250,'middle'],['command',735,300,'middle'],
+  ['system prompt',878,190,'start'],['call',580,375,'end'],['result',620,375,'start'],
+  ['publish',735,462,'middle'],['publish',792,15,'middle'],
+  ['tools/call',230,460,'middle'],['invoke',475,462,'middle']
+];
+const S={
+  known:{name:'Known reason',case:'T-100 · Missing ISIN',note:'Deterministic: the same input always takes the same path.',steps:[
+    {p:['http_proc'],on:['http','proc'],tag:'{"tradeId":"T-100", …}',t:'The <b>HTTP API</b> keeps only allow-listed fields, checks <code>tradeId</code> and <code>reason</code> are present, and puts the event on <code>trade.failures</code>.'},
+    {p:['proc_handler'],on:['handler'],tag:'Missing ISIN',t:'The <b>processor</b> finds a handler for this reason in pipeline.yaml: <code>lookup-enrich</code> for the ISIN. No model is consulted.'},
+    {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'repaired',t:'<b>LookupEnrichHandler</b> fills in the ISIN and publishes the repaired trade to <code>events.out</code>.'},
+    {p:['-proc_handler','-http_proc'],on:['http'],tag:'200 · resolved',t:'The handler\'s result goes back through the processor as the HTTP reply.'}
+  ]},
+  agent:{name:'Unknown reason → agent',case:'T-800 · OFAC screening flag on counterparty',note:'A sample run: the model picks the actual tools and order.',steps:[
+    {p:['http_proc'],on:['http','proc'],tag:'{"tradeId":"T-800", …}',t:'The event arrives on <code>trade.failures</code> like any other.'},
+    {p:['proc_runner'],on:['runner'],tag:'agent.required',t:'No handler matches this reason, so the processor hands the case to the <b>agent runner</b> with a 60-second budget.'},
+    {p:['runner_llm'],on:['llm','defn'],tag:'turn 1',t:'The runner builds the prompt: the definition\'s body and its three preloaded skills as the system prompt; the case and turns so far as the user message. It offers the five allowed tools.'},
+    {p:['llm_runner'],on:['runner'],tag:'CALL_TOOL data.lookup',t:'The model calls <code>data.lookup</code>. The runner checks the tool is on the allow-list and the arguments match its schema. Bad arguments go back to the model as an error to fix.'},
+    {p:['runner_tools','tools_runner'],on:['tools'],tag:'counterparty record',t:'<b>LookupTool</b> returns the counterparty record, which joins the turn history.'},
+    {p:['runner_llm','llm_runner'],on:['llm'],tag:'CALL_TOOL case.classify',t:'Turn 2: with the record in view, the model classifies the failure.'},
+    {p:['runner_tools','tools_sink','-tools_sink','tools_runner'],on:['tools','sink'],tag:'classified',t:'<b>ClassifyTool</b> publishes a classification event to <code>events.out</code> and returns category and severity.'},
+    {p:['runner_llm','llm_runner'],on:['llm'],tag:'CALL_TOOL case.raiseTicket',t:'Turn 3: the model raises a ticket for the team that owns the problem.'},
+    {p:['runner_tools','tools_sink','-tools_sink','tools_runner'],on:['tools','sink'],tag:'ticket raised',t:'<b>RaiseTicketTool</b> publishes the ticket event and returns its id.'},
+    {p:['runner_llm','llm_runner'],on:['runner'],tag:'FINISH · plain text',t:'Turn 4: the model answers in text instead of calling a tool. That ends the loop and the text becomes the summary. Reaching 10 turns first fails the case.'},
+    {p:['-proc_runner','-http_proc'],on:['http'],tag:'{"status":"ok", …}',t:'The result goes back through the processor as the HTTP reply. Status is <code>ok</code> because a tool was called; otherwise it would be <code>no_action</code>.'}
+  ]},
+  a2a:{name:'Another agent (A2A)',case:'T-200 · Invalid Counterparty',note:'Same routing as HTTP: only the front door differs.',steps:[
+    {p:['a2a_proc'],on:['a2a','proc'],tag:'one JSON data part',t:'Another agent sends <code>message:send</code> with the trade as one JSON data part. The A2A adapter puts it on <code>trade.failures</code>, so the same allow-list and routing apply.'},
+    {p:['proc_handler'],on:['handler'],tag:'Invalid Counterparty',t:'This reason has a handler in pipeline.yaml: <code>escalate</code>.'},
+    {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'escalated',t:'<b>EscalateHandler</b> publishes an escalation event to <code>events.out</code>.'},
+    {p:['-proc_handler','-a2a_proc'],on:['a2a'],tag:'task · result artifact',t:'The reply becomes a completed A2A task whose <code>result</code> artifact holds the pipeline\'s JSON reply.'}
+  ]},
+  mcp:{name:'Direct tool call (MCP)',case:'tools/call data.lookup',note:'Skips the processor and the model entirely.',steps:[
+    {p:['mcpc_mcps'],on:['mcpc','mcps'],tag:'tools/call',t:'An MCP client sends <code>tools/call</code> over stateless Streamable HTTP with <code>Mcp-Method</code> and <code>Mcp-Name</code> headers. This repo\'s <b>mcp-client</b> module speaks this protocol; it isn\'t wired into the agent yet.'},
+    {p:['mcps_tools'],on:['mcps','tools'],tag:'data.lookup',t:'The <b>MCP server</b> checks the arguments against the tool\'s input schema and invokes the same LookupTool the agent uses.'},
+    {p:['-mcps_tools','-mcpc_mcps'],on:['mcpc'],tag:'result content',t:'The result comes back as MCP content. A tool that fails comes back as a result marked <code>isError</code>, not a protocol error.'}
+  ]}
+};
+
+const svg=document.getElementById('dg');
+const pl=pts=>pts.map(p=>p.join(',')).join(' ');
+svg.innerHTML=
+  '<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>'+
+  Object.entries(E).map(([k,v])=>`<polyline class="e${DASH.includes(k)?' d':''}" points="${pl(v)}" marker-end="url(#ar)"/>`).join('')+
+  L.map(([t,x,y,a])=>`<text class="el" x="${x}" y="${y}" text-anchor="${a}">${t}</text>`).join('')+
+  Object.entries(N).map(([k,n])=>`<g class="n" id="n-${k}"><rect x="${n.x-90}" y="${n.y-33}" width="180" height="66" rx="6"/><text class="t" x="${n.x}" y="${n.y-4}" text-anchor="middle">${n.t}</text><text class="s" x="${n.x}" y="${n.y+16}" text-anchor="middle">${n.s}</text></g>`).join('')+
+  '<g id="pk" transform="translate(-50,-50)"><circle class="halo" r="15"/><circle r="7"/><text y="-18" text-anchor="middle"></text></g>';
+
+const pk=document.getElementById('pk'),tag=pk.querySelector('text');
+const tabs=document.getElementById('tabs'),list=document.getElementById('steps');
+const playB=document.getElementById('play');
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let sc='agent',i=-1,playing=false,raf=0,timer=0;
+
+const path=seq=>seq.flatMap(n=>n[0]==='-'?[...E[n.slice(1)]].reverse():E[n]);
+function place(x,y){
+  pk.setAttribute('transform',`translate(${x},${y})`);
+  tag.setAttribute('text-anchor',x>840?'end':x<150?'start':'middle');
+}
+function move(pts,done){
+  const seg=[];let tot=0;
+  for(let k=1;k<pts.length;k++){const d=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);seg.push(d);tot+=d}
+  const at=dist=>{for(let k=0;k<seg.length;k++){if(dist<=seg[k]||k===seg.length-1){const f=seg[k]?Math.min(1,dist/seg[k]):1;return[pts[k][0]+(pts[k+1][0]-pts[k][0])*f,pts[k][1]+(pts[k+1][1]-pts[k][1])*f]}dist-=seg[k]}return pts[pts.length-1]};
+  if(still){const e=pts[pts.length-1];place(e[0],e[1]);done();return}
+  const dur=Math.max(700,tot/0.3);let t0=0;
+  const f=t=>{if(!t0)t0=t;const r=Math.min(1,(t-t0)/dur),q=r<.5?2*r*r:1-((-2*r+2)**2)/2;const [x,y]=at(q*tot);place(x,y);if(r<1)raf=requestAnimationFrame(f);else done()};
+  raf=requestAnimationFrame(f);
+}
+function stop(){cancelAnimationFrame(raf);clearTimeout(timer)}
+function setPlay(v){playing=v;playB.textContent=v?'Pause':'Play'}
+function render(){
+  const st=S[sc].steps,s=st[i];
+  [...list.children].forEach((li,k)=>{li.className=k===i?'on':k<i?'done':''});
+  document.querySelectorAll('.n').forEach(g=>g.classList.toggle('on',!!s&&s.on.includes(g.id.slice(2))));
+  if(s)tag.textContent=s.tag;
+}
+function go(k){
+  stop();
+  const st=S[sc].steps;
+  if(k>=st.length){setPlay(false);return}
+  i=k;render();
+  move(path(st[i].p),()=>{if(!playing)return;if(i+1>=st.length){setPlay(false);return}timer=setTimeout(()=>go(i+1),1300)});
+}
+function pick(k){
+  stop();sc=k;i=-1;
+  [...tabs.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+  const s=S[k];
+  document.getElementById('sname').textContent=s.name;
+  document.getElementById('scase').textContent='Case: '+s.case;
+  document.getElementById('snote').textContent=s.note;
+  list.innerHTML=s.steps.map(x=>`<li><span>${x.t}</span></li>`).join('');
+  [...list.children].forEach((li,n)=>li.addEventListener('click',()=>{setPlay(false);go(n)}));
+  const p0=path(s.steps[0].p)[0];place(p0[0],p0[1]);tag.textContent='';
+  render();
+}
+tabs.innerHTML=Object.entries(S).map(([k,s])=>`<button type="button" data-k="${k}" aria-pressed="false">${s.name}</button>`).join('');
+[...tabs.children].forEach(b=>b.addEventListener('click',()=>{pick(b.dataset.k);setPlay(!still);go(0)}));
+playB.addEventListener('click',()=>{
+  if(playing){setPlay(false);stop();return}
+  setPlay(true);const n=S[sc].steps.length;go(i+1>=n?0:i+1);
+});
+document.getElementById('step').addEventListener('click',()=>{setPlay(false);const n=S[sc].steps.length;go(i+1>=n?0:i+1)});
+document.getElementById('restart').addEventListener('click',()=>{pick(sc);setPlay(!still);go(0)});
+
+pick('agent');setPlay(!still);go(0);
+}
+</script>
+</body>
+</html>

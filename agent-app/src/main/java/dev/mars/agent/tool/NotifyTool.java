@@ -65,22 +65,9 @@ public class NotifyTool implements AgentTool {
   }
 
   @Override
-  public String instructions() {
-    return """
-        ### comms.notify
-        Alert the appropriate team after classification. Match channel to severity:
-        - LOW / MEDIUM → `email`   — team: Operations or ReferenceData
-        - HIGH         → `Symphony`   — team: TradingDesk or SeniorOperations
-        - CRITICAL     → `pagerduty` — team: RiskManagement or Compliance
-        Subject format: `<SEVERITY>: <brief issue> for trade <tradeId>`
-        Body should include: trade ID, failure reason, classification category, and next steps.
-        Always send a notification before or alongside raising a ticket.
-        """;
-  }
-
-  @Override
   public String description() {
-    return "Sends a notification to the appropriate team via email, Symphony, or PagerDuty.";
+    return "Sends a notification to a team via email, Symphony or PagerDuty and publishes "
+        + "a NotificationSent event. Returns the notification ID.";
   }
 
   @Override
@@ -100,7 +87,7 @@ public class NotifyTool implements AgentTool {
                 .put("description", "Target team, e.g. ReferenceData, Operations, Compliance"))
             .put("subject", new JsonObject()
                 .put("type", "string")
-                .put("description", "Notification subject/title"))
+                .put("description", "Subject, formatted '<SEVERITY>: <brief issue> for trade <tradeId>'"))
             .put("body", new JsonObject()
                 .put("type", "string")
                 .put("description", "Notification body text")))

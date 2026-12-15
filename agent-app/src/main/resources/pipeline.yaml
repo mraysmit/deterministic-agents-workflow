@@ -42,10 +42,17 @@ schema:
 
 # ── Agent settings ───────────────────────────────────────────────────────────
 agent:
-  maxSteps: 8
+  # What the agent is — system prompt, model, tool allow-list, maxTurns and
+  # preloaded skills — is defined in this file (Markdown + YAML frontmatter,
+  # the convention Anthropic uses for Claude Code subagents). A filesystem
+  # path is used if it exists, otherwise the classpath resource.
+  definition: "agents/trade-failure-triage.md"
   # Total agent execution budget. Tool invocation is rejected after this
   # deadline, preventing late side effects after callers time out.
   timeoutMs: 60000
+  # Extra Agent Skills directories (agentskills.io SKILL.md folders). They
+  # override the bundled skills under classpath skills/ with the same name.
+  skillPaths: []
 
 # ── Deterministic handlers (reason → handler type + params) ──────────────────
 # Supported types:
@@ -80,7 +87,9 @@ tools:
 # Supported types:
 #   openai  — calls a real LLM via OpenAI Chat Completions API
 #             with function-calling for structured tool invocation.
-#             Params: endpoint, apiKey (supports ${ENV_VAR} syntax), model
+#             Params: endpoint, apiKey (supports ${ENV_VAR} syntax), and
+#             optionally model — used only when the agent definition has
+#             no `model` field.
 #
 # There is no offline or rule-based option. The agent's decisions come from
 # a real model, or startup fails loudly. Note that the deterministic path
@@ -91,7 +100,6 @@ llm:
   params:
     endpoint: "https://api.openai.com/v1"
     apiKey: "${OPENAI_API_KEY}"
-    model: "gpt-4o"
 # ── MCP server ───────────────────────────────────────────────────────
 # When enabled, exposes the agent's tools via the Model Context Protocol
 # through the sibling mcp-vertx server so external MCP clients can
@@ -124,14 +132,16 @@ mcp:
 #
 # Binding to a non-loopback host requires authToken. "${A2A_AUTH_TOKEN}"
 # resolves from the environment; unset means no token (loopback only).
+#
+# The Agent Card's name and description come from the agent definition
+# (agent.definition above). Its "skills" below are A2A skills — capabilities
+# advertised to other agents — not Agent Skills (SKILL.md instructions).
 a2a:
   enabled: true
   host: "127.0.0.1"
   port: 3002
   basePath: "/a2a"
   authToken: "${A2A_AUTH_TOKEN}"
-  agentName: "Trade failure triage"
-  agentDescription: "Resolves known trade failures with deterministic handlers and sends unknown ones to an LLM agent that investigates, classifies and escalates."
   agentVersion: "0.1.0"
   skills:
     - id: "trade-failure-triage"

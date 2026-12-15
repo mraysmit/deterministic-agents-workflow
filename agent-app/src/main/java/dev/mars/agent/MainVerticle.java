@@ -7,6 +7,10 @@ import dev.mars.agent.config.PipelineConfig;
 import dev.mars.agent.config.PipelineConfigLoader;
 import dev.mars.agent.config.McpConfig;
 import dev.mars.agent.config.A2aConfig;
+import dev.mars.agent.definition.AgentDefinition;
+import dev.mars.agent.llm.AgentPrompt;
+import dev.mars.agent.skills.AgentSkills;
+import dev.mars.agent.skills.SkillCatalog;
 import dev.mars.agent.a2a.EventBusA2aAgent;
 import dev.mars.agent.api.EventPayloadValidator;
 import dev.mars.a2a.A2aServerVerticle;
@@ -142,10 +146,27 @@ public class MainVerticle extends AbstractVerticle {
             Map.Entry::getKey, entry -> (AgentTool) entry.getValue()));
     LOG.info("Tools resolved: " + tools.keySet());
 
+    // ── Agent definition, skills and tool allow-list ────────────────
+    // The definition (agents/<name>.md) says what the agent is; skills are
+    // bundled under classpath skills/ and may be overridden from skillPaths.
+    AgentDefinition definition = AgentDefinition.load(cfg.agent().definition());
+    SkillCatalog catalog = SkillCatalog.load("skills",
+        cfg.agent().skillPaths().stream().map(Path::of).toList());
+    AgentSkills agentSkills = AgentSkills.of(catalog, definition.skills());
+    Map<String, AgentTool> agentTools = new LinkedHashMap<>();
+    definition.allowedTools(tools.keySet()).forEach(name -> agentTools.put(name, tools.get(name)));
+    AgentPrompt prompt = new AgentPrompt(definition, agentSkills);
+    LOG.info("Agent definition loaded: name=" + definition.name()
+        + " source=" + definition.source()
+        + " tools=" + agentTools.keySet()
+        + " preloadedSkills=" + definition.skills()
+        + " activatableSkills=" + agentSkills.activatable().stream().map(s -> s.name()).toList());
+
     // ── Resolve LLM client via factory ──────────────────────────────
     LlmClient llm = LlmClientFactory.create(
-        cfg.llm().type(), cfg.llm().params(), vertx, tools.values());
-    LOG.info("LLM client resolved: " + llm.getClass().getSimpleName());
+        cfg.llm().type(), cfg.llm().params(), vertx, agentTools.values(), prompt);
+    String model = definition.model() != null ? definition.model() : cfg.llm().params().get("model");
+    LOG.info("LLM client resolved: " + llm.getClass().getSimpleName() + " model=" + model);
 
     // ── Resolve handlers via factory ──────────────────────────────────────
     Map<String, FailureHandler> failureHandlers = new LinkedHashMap<>();
@@ -163,8 +184,10 @@ public class MainVerticle extends AbstractVerticle {
     JsonObject childConfig = new JsonObject()
         .put("http.port", cfg.http().port())
         .put("request.timeout.ms", cfg.http().requestTimeoutMs())
-        .put("agent.max.steps", cfg.agent().maxSteps())
         .put("agent.timeout.ms", cfg.agent().timeoutMs());
+    if (definition.maxTurns() != null) {
+      childConfig.put("agent.max.turns", definition.maxTurns());
+    }
     if (mcpCfg != null) {
       childConfig.put("mcp.port", mcpCfg.port());
       childConfig.put("mcp.basePath", mcpCfg.basePath());
@@ -187,7 +210,8 @@ public class MainVerticle extends AbstractVerticle {
       .compose(id -> {
         LOG.info("DeterministicFailureProcessorVerticle deployed");
         return vertx.deployVerticle(
-          new AgentRunnerVerticle(agent, llm, tools, memory, cfg.schema().caseIdField()), childOpts);
+          new AgentRunnerVerticle(agent, llm, agentTools, memory, cfg.schema().caseIdField(),
+              agentSkills), childOpts);
       })
       .compose(id -> {
         LOG.info("AgentRunnerVerticle deployed");
@@ -220,19 +244,20 @@ public class MainVerticle extends AbstractVerticle {
             childConfig.getInteger("a2a.port"),
             childConfig.getString("a2a.basePath"),
             "",
-            a2aCfg.agentName(), a2aCfg.agentDescription(), a2aCfg.agentVersion(),
+            a2aCfg.agentVersion(),
             a2aCfg.skills());
         var a2aAgent = new EventBusA2aAgent(vertx, inbound,
             new EventPayloadValidator(cfg.schema().allowedFields(), cfg.schema().requiredFields()),
             cfg.http().requestTimeoutMs(),
-            EventBusA2aAgent.agentCard(effective));
+            EventBusA2aAgent.agentCard(effective, definition.name(), definition.description()));
         LOG.info("A2A server enabled — deploying A2aServerVerticle on "
             + effective.host() + ":" + effective.port());
         return vertx.deployVerticle(new A2aServerVerticle(a2aAgent), childOpts);
       })
       .compose(id -> {
         LOG.info("Deploying PipelineUiVerticle on port " + childConfig.getInteger("ui.port", 8081));
-        return vertx.deployVerticle(new PipelineUiVerticle(cfg, tools.values()), childOpts);
+        return vertx.deployVerticle(
+            new PipelineUiVerticle(cfg, tools.values(), definition, catalog), childOpts);
       })
       .compose(id -> {
         LOG.info("Deploying WorkflowUiVerticle on port " + childConfig.getInteger("workflow.port", 8082));
@@ -240,7 +265,7 @@ public class MainVerticle extends AbstractVerticle {
             new WorkflowUiVerticle(inbound, events, cfg.http().requestTimeoutMs(),
                 childConfig.getInteger("ui.port", 8081),
                 cfg.llm().type(),
-                cfg.llm().params().get("model"),
+                model,
                 cfg.schema().allowedFields(),
                 cfg.schema().requiredFields()), childOpts);
       })

@@ -172,9 +172,11 @@
       +   '<span class="node-badge badge-agent">Agent</span>'
       +   '<span class="node-title">AgentRunnerVerticle</span>'
       + '</div>'
-      + '<div class="node-desc">Step-limited agent loop. Asks the LLM what to do, executes tool calls until done.</div>'
+      + '<div class="node-desc">Agent loop defined by ' + (cfg.agent.definition || '') + '. Asks the LLM what to do and runs tools until the model finishes.</div>'
       + '<div class="node-meta">'
-      +   chip('maxSteps ' + cfg.agent.maxSteps)
+      +   chip('agent ' + cfg.agent.name)
+      +   chip('maxTurns ' + cfg.agent.maxTurns)
+      +   chip('skills ' + (cfg.agent.skills || []).map(s => s.name).join(', '))
       +   chip('timeout ' + cfg.agent.timeoutMs + 'ms')
       +   chip('address: ' + cfg.addresses.agent)
       + '</div>'
@@ -271,7 +273,8 @@
       ['Handlers', cfg.handlers ? cfg.handlers.length : 0],
       ['Tools', cfg.tools ? cfg.tools.length : 0],
       ['LLM', cfg.llm.type],
-      ['Agent max steps', cfg.agent.maxSteps],
+      ['Agent', cfg.agent.name],
+      ['Agent max turns', cfg.agent.maxTurns],
       ['Agent timeout', cfg.agent.timeoutMs + 'ms'],
       ['HTTP port', cfg.http.port],
       ['HTTP route', cfg.http.route],

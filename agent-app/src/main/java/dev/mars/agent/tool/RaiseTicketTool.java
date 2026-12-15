@@ -63,23 +63,9 @@ public class RaiseTicketTool implements AgentTool {
   }
 
   @Override
-  public String instructions() {
-    return """
-        ### case.raiseTicket
-        Create a support ticket when the failure requires manual human investigation.
-        Always raise a ticket for MEDIUM, HIGH, or CRITICAL severity.
-        For LOW severity, a ticket is optional — use judgment based on recurrence risk.
-        - `category` must match the case.classify output.
-        - `summary` should be one concise sentence (≤ 120 chars) describing the problem.
-        - `detail` should include: what was found in lookup, classification reasoning,
-          what has already been done (notifications, events published), and suggested next action.
-        Raising a ticket is a terminal action — do not continue investigation afterwards.
-        """;
-  }
-
-  @Override
   public String description() {
-    return "Creates a support ticket for a trade failure requiring manual investigation.";
+    return "Creates a support ticket for a trade failure that needs manual investigation "
+        + "and publishes a TicketCreated event. Returns the ticket ID.";
   }
 
   @Override
@@ -92,13 +78,16 @@ public class RaiseTicketTool implements AgentTool {
           .put("description", "The trade identifier"))
         .put("category", new JsonObject()
           .put("type", "string")
-          .put("description", "Ticket category, e.g. ReferenceData"))
+          .put("enum", ClassifyTool.categories())
+          .put("description", "Failure category, as recorded by case.classify"))
         .put("summary", new JsonObject()
           .put("type", "string")
-          .put("description", "Brief summary of the issue"))
+          .put("maxLength", 120)
+          .put("description", "One concise sentence describing the problem"))
         .put("detail", new JsonObject()
           .put("type", "string")
-          .put("description", "Detailed description of the failure")))
+          .put("description", "What was found, the classification reasoning, what has "
+              + "already been done, and the suggested next action")))
       .put("required", new io.vertx.core.json.JsonArray()
         .add("tradeId").add("category").add("summary"));
   }

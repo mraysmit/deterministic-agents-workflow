@@ -73,7 +73,7 @@ class WorkflowA2aIntegrationTest {
           ctx.verify(() -> {
             assertEquals(200, card.statusCode());
             JsonObject body = card.bodyAsJsonObject();
-            assertEquals("Trade failure triage (test)", body.getString("name"));
+            assertEquals("trade-failure-triage", body.getString("name"));
             assertEquals("trade-failure-triage",
                 body.getJsonArray("skills").getJsonObject(0).getString("id"));
             assertTrue(body.getJsonArray("supportedInterfaces").getJsonObject(0)

@@ -1,12 +1,12 @@
 package dev.mars.agent.config;
 
+import dev.mars.agent.llm.AgentPrompt;
 import dev.mars.agent.llm.LlmClient;
 import dev.mars.agent.llm.OpenAiLlmClient;
 import dev.mars.agent.tool.AgentTool;
 import io.vertx.core.Vertx;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Map;
 import java.util.logging.Logger;
 
@@ -21,7 +21,8 @@ import java.util.logging.Logger;
  *     <td>{@code openai}</td>
  *     <td>Calls a real LLM via the OpenAI Chat Completions API
  *         using function-calling.</td>
- *     <td>{@code endpoint}, {@code apiKey}, {@code model}</td>
+ *     <td>{@code endpoint}, {@code apiKey}; {@code model} unless the
+ *         agent definition sets one</td>
  *   </tr>
  * </table>
  *
@@ -45,21 +46,27 @@ public final class LlmClientFactory {
    * @param type   the client alias (currently only {@code "openai"})
    * @param params type-specific parameters from YAML
    * @param vertx  the Vert.x instance (needed by some implementations)
-   * @param tools  the resolved agent tools (needed for function-calling schemas)
+   * @param tools  the tools the agent may call (needed for function-calling schemas)
+   * @param prompt the agent definition and skills; the definition's
+   *               {@code model}, when set, takes precedence over
+   *               {@code params.model}
    * @return a configured LLM client instance
    * @throws IllegalArgumentException if the type is unknown or required
    *         params are missing
    */
   public static LlmClient create(String type, Map<String, String> params,
-                                  Vertx vertx, Collection<AgentTool> tools) {
+                                  Vertx vertx, Collection<AgentTool> tools,
+                                  AgentPrompt prompt) {
     LOG.info("Creating LLM client: type=" + type);
     return switch (type) {
       case "openai" -> {
         String endpoint = requireParam(params, "endpoint", type);
         String apiKey   = resolveEnvVar(requireParam(params, "apiKey", type));
-        String model    = requireParam(params, "model", type);
+        String model    = prompt.definition().model() != null
+            ? prompt.definition().model()
+            : requireParam(params, "model", type);
         LOG.info("OpenAI LLM client created: endpoint=" + endpoint + " model=" + model);
-        yield new OpenAiLlmClient(vertx, endpoint, apiKey, model, tools);
+        yield new OpenAiLlmClient(vertx, endpoint, apiKey, model, tools, prompt);
       }
 
       default -> {
@@ -67,14 +74,6 @@ public final class LlmClientFactory {
         throw new IllegalArgumentException("Unknown LLM type: " + type);
       }
     };
-  }
-
-  /**
-   * Convenience overload for callers that have no tools to advertise
-   * (the model is then given an empty function list).
-   */
-  public static LlmClient create(String type, Map<String, String> params, Vertx vertx) {
-    return create(type, params, vertx, Collections.emptyList());
   }
 
   private static String requireParam(Map<String, String> params, String key, String type) {

@@ -6,7 +6,14 @@ A **multi-module Vert.x 5 project** demonstrating the hybrid deterministic-workf
 - **Agent boundary** only triggers when the failure is unknown/ambiguous.
 - The agent's decisions come from a **real LLM** via function-calling. There is
   no offline or rule-based fallback — see [A note on stubs](#a-note-on-stubs).
+- **The agent is declared, not coded** — its system prompt, model, tool
+  allow-list and turn limit live in a Markdown agent definition, and its
+  domain know-how in [Agent Skills](https://agentskills.io/) (`SKILL.md`),
+  following Anthropic's conventions. See
+  [Agent Definition and Skills](#agent-definition-and-skills).
 - **Tools are self-describing** with JSON Schema metadata aligned with MCP.
+  The schema is the contract: enums, lengths and required fields are enforced
+  before a tool runs.
 - **mcp-vertx integration** exposes the same tools through stateless Streamable HTTP with schema validation, bounded concurrency, deadlines, and secure loopback defaults.
 - **A2A agent** — the whole pipeline is also reachable as an [Agent2Agent](https://a2a-protocol.org/) v1.0 agent, so other agents can discover it and hand it trade failures. See [A2A Server](#a2a-server).
 
@@ -15,11 +22,13 @@ A **multi-module Vert.x 5 project** demonstrating the hybrid deterministic-workf
 | Module | ArtifactId | Purpose |
 |---|---|---|
 | `../mcp-vertx` | `mcp-vertx` | Sibling standalone MCP server, included in the Maven reactor and embedded by `agent-app`. |
+| `mcp-client` | `mcp-client` | Vert.x MCP client for Streamable HTTP: the stateless 2026-07-28 protocol, with fallback to the 2025-11-25 `initialize` handshake. `tools/list` and `tools/call`. Depends only on Vert.x. |
 | `agent-core` | `agent-core` | Reusable agent infrastructure — LLM interfaces, memory, agent runner, deterministic processor, config records, HTTP API verticle. |
 | `agent-app` | `agent-app` | Trade-failure domain logic — handlers, tools, factories, YAML-driven bootstrap (`MainVerticle`). Produces the fat JAR. |
 
 ```
 deterministic-agents-workflow/
+├── mcp-client/         # dev.mars.mcp.client  (MCP client)
 ├── agent-core/         # dev.mars.agent  (core abstractions)
 ├── agent-app/          # dev.mars.agent  (domain + bootstrap)
 └── pom.xml             # aggregates ../mcp-vertx, agent-core, and agent-app
@@ -233,17 +242,142 @@ HTTP POST ──► HttpApiVerticle ──► DeterministicFailureProcessorVerti
                    escalate, ...)              LlmClient.decideNext()
                          │                              │
                   Returns result              ┌─────────▼─────────┐
-                                              │  { intent, tool,  │
-                                              │    args, stop }   │
+                                              │ CALL_TOOL         │
+                                              │ ACTIVATE_SKILL    │
+                                              │ FINISH            │
                                               └─────────┬─────────┘
                                                         │
-                                               Tool.invoke(args, ctx)
+                                     schema check ► Tool.invoke(args, ctx)
                                                         │
                                               EventSinkVerticle (events.out)
 ```
 
 All wiring — addresses, handlers, tools, LLM client, MCP server — is
 externalised to `pipeline.yaml` and resolved at startup via factory classes.
+What the agent *is* is declared separately, in its agent definition and skills.
+
+For an animated version, open [docs/pipeline-flow.html](docs/pipeline-flow.html)
+in a browser. It steps a request through four paths: a known reason, an unknown
+reason handled by the agent, an A2A message and a direct MCP tool call.
+
+---
+
+## Agent Definition and Skills
+
+The runtime agent follows the same conventions Anthropic uses for Claude Code
+subagents and Agent Skills, so its behaviour can be read, reviewed and changed
+without touching Java.
+
+| Concern | Standard | Where |
+|---|---|---|
+| Who the agent is: role, model, tools, turn limit | Agent definition: Markdown with YAML frontmatter; the body is the system prompt | `agent-app/src/main/resources/agents/trade-failure-triage.md` |
+| Domain know-how | [Agent Skills](https://agentskills.io/specification): one folder per skill holding a `SKILL.md` | `agent-app/src/main/resources/skills/<name>/SKILL.md` |
+| Tool contracts | MCP tool `inputSchema` | each `AgentTool.schema()` |
+| Talking to other agents | A2A v1.0 | `a2a:` in `pipeline.yaml` |
+
+### The agent definition
+
+```markdown
+---
+name: trade-failure-triage
+description: Investigates trade settlement failures that no deterministic handler recognises ...
+tools: [data.lookup, case.classify, comms.notify, events.publish, case.raiseTicket]
+model: gpt-4o
+maxTurns: 10
+skills: [trade-failure-investigation, failure-classification, escalation-routing]
+---
+
+You are an expert trade-failure resolution agent at a financial institution. ...
+```
+
+| Field | Meaning |
+|---|---|
+| `name`, `description` | Required. Also used as the A2A Agent Card's name and description. |
+| `tools` | The allow-list, as a list or a comma-separated string. Omit it to allow every configured tool. Naming a tool that is not configured fails startup. |
+| `disallowedTools` | Removed from the allow-list. |
+| `model` | The model the agent runs on. If it is omitted, `llm.params.model` is used. |
+| `maxTurns` | The safety stop: the most model turns per case, including the final summary turn. Defaults to 5 if it is omitted. |
+| `skills` | Skills preloaded into the system prompt. |
+
+Other Claude Code fields (`color`, `permissionMode`, …) are accepted and
+ignored, so a definition can be shared between tools. `pipeline.yaml` names
+the file with `agent.definition`. A filesystem path is used if it exists;
+otherwise the classpath resource is loaded.
+
+### Skills
+
+Each skill is a folder whose `SKILL.md` carries `name` and `description`
+frontmatter followed by instructions. The bundled skills are:
+
+| Skill | Content |
+|---|---|
+| `trade-failure-investigation` | When to look up data and in what order to act; which actions end a case |
+| `failure-classification` | Categories and severity rules |
+| `escalation-routing` | Notification channel by severity, event types, and ticket rules |
+
+Skills follow the specification's progressive disclosure:
+
+- **Preloaded** skills (the agent's `skills:` list) are placed in the system
+  prompt in full, wrapped in `<skill_content name="...">`.
+- **Every other skill** in the catalog is listed by name and description in
+  `<available_skills>`. The model loads one by calling the `activate_skill`
+  tool. That tool is offered only while a skill is still unloaded, and its
+  `name` parameter is an enum of those skills.
+
+Bundled skills are read from the classpath (`skills/`). To add or override
+skills without rebuilding, list directories in `agent.skillPaths`; when two
+skills share a name, the later directory wins. Loading is lenient, as the
+specification's client guide asks: a skill with no `description` or with
+broken YAML is skipped with a warning. The build is strict:
+`BundledAgentConformanceTest` checks every bundled skill against the
+specification (name format, folder match, field lengths, known fields, body
+under 500 lines) and checks that the agent definition names only tools and
+skills that exist.
+
+#### Bundled files
+
+A skill can keep detail out of `SKILL.md` in `references/`, `assets/` or
+`scripts/`, and the model reads those files only when it needs them:
+
+- The text files are read into memory when the skill loads (up to 64 KiB
+  each and 1 MiB per skill). Hidden files and binary files are skipped with
+  a warning.
+- A loaded skill's `<skill_content>` block lists its files in
+  `<skill_resources>`.
+- The model reads a file with the built-in `read_skill_file` tool, which
+  takes `skill` and `path` (relative to the skill folder). The tool is
+  offered only while a loaded skill bundles files.
+
+The tool reads files of loaded skills and nothing else:
+
+- The path is looked up among the files loaded with the skill, never
+  resolved on disk, so `../` cannot reach outside the skill folder.
+- Reading a file of a skill that hasn't been activated returns an error
+  asking the model to activate it first.
+- Scripts can be read but are never executed.
+
+`SkillValidator` flags any `references/…`, `assets/…` or `scripts/…` path in
+a skill's instructions that isn't among its loaded files.
+
+### The agent loop
+
+Each turn, the model does exactly one of four things:
+
+| Model reply | Command | Runner |
+|---|---|---|
+| A tool call | `CALL_TOOL` | Checks the tool is on the allow-list and the arguments match its schema, then invokes it. If the arguments are invalid, the model gets `{isError: true, error: "Invalid arguments: ..."}` back and can correct them on the next turn. |
+| An `activate_skill` call | `ACTIVATE_SKILL` | Adds the skill to the case. Its content is in the system prompt from the next turn on. |
+| A `read_skill_file` call | `READ_SKILL_FILE` | Returns the file's content, which the model sees in its turn history. Reading doesn't count as acting: a case that only reads files still ends as `no_action`. |
+| Plain text | `FINISH` | Ends the case. The text becomes the result's `summary`. |
+
+This is the convention the Anthropic API's tool-use loop uses: the model ends
+the case by answering instead of calling a tool. Which actions should end a
+case (raising a ticket, for example) is domain guidance, so it lives in the
+skills rather than in the runner. A command with `stop: true` still ends the
+loop straight away, for an `LlmClient` that sets it. The result's `status` is
+`ok`, or `no_action` if the model
+finished without calling any tool. If `maxTurns` is reached first, the case
+fails with "Turn limit reached (safety stop)".
 
 ---
 
@@ -281,14 +415,16 @@ LlmClient llm = (event, state) -> Future.succeededFuture(
     new JsonObject().put("intent", "CALL_TOOL").put("tool", "case.raiseTicket")...);
 ```
 
-That is how `AgentRunnerVerticleTest` exercises step limits, unknown-tool
+That is how `AgentRunnerVerticleTest` exercises turn limits, unknown-tool
 rejection, and error paths. It carries no domain rules and makes no claim to
 be reasoning.
 
 ### The `reasoning` field
 
-Every step includes a `reasoning` field carrying the model's own explanation
-for the decision. It is chain-of-thought from the LLM, not canned text:
+When the model writes text alongside a tool call, that text is kept on the step
+as `reasoning`: the model's own explanation, not canned text. Models often call
+a tool without writing anything, so the field is present only when there is
+something to show:
 
 ```json
 {
@@ -296,9 +432,11 @@ for the decision. It is chain-of-thought from the LLM, not canned text:
   "tool": "comms.notify",
   "args": { "channel": "email", "team": "Compliance + Legal", ... },
   "reasoning": "Choosing email over PagerDuty — the trade is already on hold, so there is no settlement risk requiring an immediate page...",
-  "stop": true
+  "stop": false
 }
 ```
+
+The model's closing text, when it finishes, is the result's `summary`.
 
 ---
 
@@ -402,9 +540,7 @@ a2a:
   port: 3002
   basePath: "/a2a"
   authToken: "${A2A_AUTH_TOKEN}"  # Bearer token; unset = none (loopback only)
-  agentName: "Trade failure triage"
-  agentDescription: "..."
-  agentVersion: "0.1.0"
+  agentVersion: "0.1.0"           # name and description come from the agent definition
   skills:
     - id: "trade-failure-triage"
       name: "Trade failure triage"
@@ -426,13 +562,13 @@ its tool SPI to the agent loop. The core abstractions map onto MCP concepts:
 
 | MCP Concept | This Project | Where |
 |---|---|---|
-| **Tool** — a callable capability with a name, description, and input schema | `AgentTool` extends the `mcp-vertx` `Tool` SPI and adds agent instructions/context | `agent-core` — `tool/AgentTool.java` |
+| **Tool** — a callable capability with a name, description, and input schema | `AgentTool` extends the `mcp-vertx` `Tool` SPI with an agent-context invoke path; usage guidance lives in Agent Skills, not on the tool | `agent-core` — `tool/AgentTool.java` |
 | **`tools/list`** — server advertises available tools with their schemas | `mcp-vertx` `ToolRegistry` validates and holds the shared tool instances | sibling `mcp-vertx` project |
 | **`tools/call`** — client invokes a tool by name with JSON arguments | `mcp-vertx` validates the request and dispatches through `ToolContext` | sibling `mcp-vertx` project |
 | **`inputSchema`** — JSON Schema describing a tool's parameters | `AgentTool.schema()` is compiled and enforced by `mcp-vertx` | both projects |
 | **Tool allow-listing** — security boundary controlling which tools an agent can use | One registry supplies both the MCP server and agent runner | `MainVerticle` |
 | **LLM function-calling** — LLM decides which tool to call and with what arguments | `LlmClient.decideNext()` returns `{intent, tool, args}` commands | `agent-core` — `llm/LlmClient.java` |
-| **Agent loop** — iterative tool calls until the task is complete | `AgentRunnerVerticle.runLoop()` loops until `stop: true` or step limit | `agent-core` — `runner/AgentRunnerVerticle.java` |
+| **Agent loop** — iterative tool calls until the task is complete | `AgentRunnerVerticle` loops until the model finishes with text, a `stop: true` command, or `maxTurns` | `agent-core` — `runner/AgentRunnerVerticle.java` |
 
 ### What Each Tool Exposes (MCP-Ready)
 
@@ -453,14 +589,17 @@ For example, `RaiseTicketTool` exposes:
 ```json
 {
   "name": "case.raiseTicket",
-  "description": "Creates a support ticket for a trade failure requiring manual investigation.",
+  "description": "Creates a support ticket for a trade failure that needs manual investigation and publishes a TicketCreated event. Returns the ticket ID.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "tradeId":  { "type": "string", "description": "The trade identifier" },
-      "category": { "type": "string", "description": "Ticket category, e.g. ReferenceData" },
-      "summary":  { "type": "string", "description": "Brief summary of the issue" },
-      "detail":   { "type": "string", "description": "Detailed description of the failure" }
+      "category": { "type": "string",
+                    "enum": ["ReferenceData", "Settlement", "Duplicate", "Compliance", "Regulatory", "CreditRisk"],
+                    "description": "Failure category, as recorded by case.classify" },
+      "summary":  { "type": "string", "maxLength": 120,
+                    "description": "One concise sentence describing the problem" },
+      "detail":   { "type": "string", "description": "What was found, the classification reasoning, ..." }
     },
     "required": ["tradeId", "category", "summary"]
   }
@@ -481,15 +620,17 @@ command format that mirrors MCP's `tools/call` request:
     "category": "ReferenceData",
     "summary": "Counterparty LEI issue"
   },
-  "stop": true
+  "stop": false
 }
 ```
 
 | Field | Purpose | MCP Equivalent |
 |---|---|---|
-| `intent` | Action type (only `CALL_TOOL` supported) | Implicit in `tools/call` |
+| `intent` | `CALL_TOOL`, `ACTIVATE_SKILL` or `FINISH` (see [The agent loop](#the-agent-loop)) | `CALL_TOOL` is implicit in `tools/call` |
 | `tool` | Tool name to invoke | `tools/call` → `name` |
-| `args` | Tool arguments | `tools/call` → `arguments` |
+| `args` | Tool arguments, validated against the tool's `inputSchema` | `tools/call` → `arguments` |
+| `skill` | Skill to load, for `ACTIVATE_SKILL` | — |
+| `message` | The model's closing summary, for `FINISH` | — |
 | `stop` | Whether to end the agent loop | Application-level control |
 
 ### What's Remaining for Full MCP
@@ -498,7 +639,7 @@ command format that mirrors MCP's `tools/call` request:
 |---|---|
 | **Resources** | MCP resources for exposing contextual data (e.g. trade details) |
 | **Prompts** | MCP prompt templates for structured LLM interactions |
-| **External tool servers** | Connect to out-of-process MCP servers instead of in-process `Tool` instances |
+| **External tool servers** | Connect to out-of-process MCP servers instead of in-process `Tool` instances (the agent definition's `mcpServers` field) |
 
 The key architectural decision — that **the runner does not choose tools** but
 instead validates and dispatches commands from an external decision-maker (LLM)
@@ -529,12 +670,14 @@ MCP-compatible function-calling requires no changes to the tool layer.
 | Component | Module | Purpose |
 |---|---|---|
 | `McpServerVerticle` | sibling `mcp-vertx` | Current MCP transport, validation, security, deadlines, and concurrency controls |
-| `AgentTool` adapter | `agent-core` | Bridges agent context/instructions to the `mcp-vertx` `Tool` SPI |
+| `AgentTool` adapter | `agent-core` | Bridges the agent context to the `mcp-vertx` `Tool` SPI |
+| `AgentDefinition`, `SkillCatalog`, `AgentPrompt` | `agent-core` | Load the agent definition and Agent Skills and assemble the prompt from them |
+| `agents/`, `skills/` | `agent-app` | The agent definition and its skills, as Markdown |
 | `A2aServerVerticle` | sibling `mcp-vertx` | A2A v1.0 HTTP+JSON transport, Agent Card, task store, bearer auth |
 | `EventBusA2aAgent` | `agent-core` | A2A agent that forwards data-part messages to the pipeline's inbound address |
 | `ToolRegistry` | sibling `mcp-vertx` | Tool registration, schema compilation, and allow-listing |
 | `DeterministicFailureProcessorVerticle` | `agent-core` | Normal service — fast, predictable, strategy-pattern handlers |
-| `AgentRunnerVerticle` | `agent-core` | Step-limited agent runner + tool dispatch (MCP client pattern) |
+| `AgentRunnerVerticle` | `agent-core` | Turn-limited agent runner: tool dispatch with schema checks, skill activation (MCP client pattern) |
 | `HttpApiVerticle` | `agent-core` | HTTP ingress with schema validation |
 | `OpenAiLlmClient` | `agent-core` | Real LLM via Chat Completions + function-calling |
 | `MainVerticle` | `agent-app` | Application bootstrap — deploys all verticles from YAML config |
@@ -574,16 +717,34 @@ Coverage by module:
 - Protocol, schema, security, OAuth, concurrency, cancellation, deadline,
   packaging, and optional A2A behavior from the standalone sibling project
 
+**mcp-client**
+- `McpClientInteropTest` — against the real mcp-vertx server, in both
+  protocols: negotiation, `tools/list`, `tools/call` with `Mcp-Name` and
+  Base64 `Mcp-Param-*` header mirroring, tool errors as results, refusals as
+  exceptions, and no fallback on a bad token
+- `McpClientWireTest` — against a scripted server: `text/event-stream`
+  responses, `nextCursor` pagination, the 2025-11-25 fallback with
+  `Mcp-Session-Id`, response size limit, and unreachable servers
+
 **agent-core**
 - Config record validation and defensive copying (`HttpConfig`, `McpConfig`, `A2aConfig`, `LlmConfig`, `HandlerConfig`, `SchemaConfig`)
 - `EventBusA2aAgent` — payload extraction and sanitising, completed /
   rejected / failed / timed-out tasks, and Agent Card construction
-- `OpenAiLlmClient` request/response mapping through a local protocol fixture,
-  construction, and unreachable-endpoint handling
+- `OpenAiLlmClient` request/response mapping through a local protocol fixture:
+  tool call, text reply as `FINISH`, preloaded skills in the prompt,
+  `activate_skill` offered with an enum and withdrawn once a skill is loaded
+- `AgentDefinition` and `MarkdownDocument` — frontmatter parsing, list or
+  comma-separated tools, allow-list resolution, and invalid definitions
+- `SkillCatalog` and `SkillValidator` — directory scanning, the lenient
+  loading rules, override order, and the specification checks
+- `AgentPrompt` — prompt assembly, and that no domain wording leaks into
+  `agent-core`
 - `InMemoryMemoryStore` lifecycle and case isolation
 - `DeterministicFailureProcessorVerticle` routing and handler dispatch
-- `AgentRunnerVerticle` step limits, tool dispatch, and error paths — driven by
-  inline `LlmClient` lambdas, not by any stub implementation
+- `AgentRunnerVerticle` and `AgentRunnerProtocolTest` — turn limits, tool
+  dispatch, schema violations returned to the model, `FINISH` / `no_action`,
+  and skill activation — driven by inline `LlmClient` lambdas, not by any
+  stub implementation
 - `HttpApiVerticle` routing and request validation
 - `EventSinkVerticle` event bus publishing
 
@@ -593,7 +754,11 @@ Coverage by module:
 - Handler behaviour (`LookupEnrichHandler`, `EscalateHandler`)
 - Tool invocation and schema metadata (`RaiseTicketTool`, `PublishEventTool`)
 - `LookupTool` — scenario-specific fixture data for all trade ID ranges (sanctions screening, multi-leg structures, credit/netting data)
-- `LlmClientFactory` — `openai` param validation, and that `stub` is rejected
+- `LlmClientFactory` — `openai` param validation, the agent definition's model
+  taking precedence, and that `stub` is rejected
+- `BundledAgentConformanceTest` — every bundled `SKILL.md` passes the Agent
+  Skills specification, the agent definition names only existing tools and
+  skills, and none of the domain rules were lost moving them out of Java
 - Smoke test, deterministic path (hermetic); agent path (live tier)
 - `WorkflowA2aIntegrationTest` — full pipeline over the A2A wire format:
   Agent Card discovery, a deterministic failure completing, task retrieval,
