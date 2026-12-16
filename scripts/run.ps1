@@ -4,7 +4,7 @@
 # Usage:
 #   .\scripts\run.ps1            # build + run
 #   .\scripts\run.ps1 -SkipBuild # run without rebuilding
-#   .\scripts\run.ps1 -Config pipeline-lei-registry.yaml  # another config
+#   .\scripts\run.ps1 -Config pipeline-demo-mcp.yaml  # another config
 #                                (a classpath resource in agent-app)
 # ─────────────────────────────────────────────────────────────────
 

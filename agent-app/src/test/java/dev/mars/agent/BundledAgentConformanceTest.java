@@ -42,9 +42,9 @@ class BundledAgentConformanceTest {
     assertEquals(List.of(), problems);
   }
 
-  /** The bundled configs: the default and the LEI registry demo. */
+  /** The bundled configs: the default and the demo MCP servers. */
   @ParameterizedTest
-  @ValueSource(strings = {"pipeline.yaml", "pipeline-lei-registry.yaml"})
+  @ValueSource(strings = {"pipeline.yaml", "pipeline-demo-mcp.yaml"})
   void configured_agent_definition_references_existing_tools_and_skills(String config) {
     Vertx vertx = Vertx.vertx();
     PipelineConfig cfg = PipelineConfigLoader.load(config);

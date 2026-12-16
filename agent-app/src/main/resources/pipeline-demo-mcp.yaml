@@ -1,14 +1,14 @@
 # ============================================================================
-# Pipeline Configuration — LEI registry demo
+# Pipeline Configuration — demo MCP servers
 #
-# pipeline.yaml plus one remote MCP server: the agent may call `registry.lei`
-# on the demo LEI registry (dev.mars.agent.demo.LeiRegistryMcpServer), and
-# its definition (agents/trade-failure-triage-lei.md) allows that tool.
+# pipeline.yaml plus two remote MCP servers (dev.mars.agent.demo.DemoMcpServers):
+# an LEI registry with `registry.lei` and an SSI database with `ssi.lookup`.
+# The agent definition (agents/trade-failure-triage-demo-mcp.md) allows both.
 #
-# Start the registry first, then the pipeline:
-#   .\scripts\run-lei-registry.ps1
-#   .\scripts\run.ps1 -Config pipeline-lei-registry.yaml
-# Startup fails if the registry is not running.
+# Start the demo servers first, then the pipeline:
+#   .\scripts\run-demo-mcp-servers.ps1
+#   .\scripts\run.ps1 -Config pipeline-demo-mcp.yaml
+# Startup fails if they are not running.
 # ============================================================================
 
 # ── Event bus addresses ──────────────────────────────────────────────────────
@@ -48,7 +48,7 @@ agent:
   # preloaded skills — is defined in this file (Markdown + YAML frontmatter,
   # the convention Anthropic uses for Claude Code subagents). A filesystem
   # path is used if it exists, otherwise the classpath resource.
-  definition: "agents/trade-failure-triage-lei.md"
+  definition: "agents/trade-failure-triage-demo-mcp.md"
   # Total agent execution budget. Tool invocation is rejected after this
   # deadline, preventing late side effects after callers time out.
   timeoutMs: 60000
@@ -139,6 +139,9 @@ mcpServers:
   - name: "lei-registry"
     endpoint: "http://127.0.0.1:3101/mcp"
     tools: [registry.lei]
+  - name: "ssi"
+    endpoint: "http://127.0.0.1:3102/mcp"
+    tools: [ssi.lookup]
 
 # ── A2A server ──────────────────────────────────────────────────────
 # When enabled, exposes this pipeline as an A2A v1.0 agent through the

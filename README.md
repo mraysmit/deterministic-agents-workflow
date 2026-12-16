@@ -71,7 +71,7 @@ To restart without rebuilding, or to stop all services:
 
 ```powershell
 .\scripts\run.ps1 -SkipBuild
-.\scripts\run.ps1 -Config pipeline-lei-registry.yaml   # another classpath config
+.\scripts\run.ps1 -Config pipeline-demo-mcp.yaml   # another classpath config
 .\scripts\shutdown.ps1
 ```
 
@@ -518,33 +518,49 @@ Once the pipeline is running, a failed call comes back to the model as an
 has gone away, and a request for input the agent can't give. Remote tools
 aren't re-served by this pipeline's own MCP server.
 
-#### Try it: the demo LEI registry
+#### Try it: the demo MCP servers
 
-`dev.mars.agent.demo.LeiRegistryMcpServer` is a separate MCP server with
-one tool, `registry.lei`, which looks up an invented LEI registry. The demo
-config `pipeline-lei-registry.yaml` is `pipeline.yaml` plus an `mcpServers`
-entry for that server. Its agent definition,
-`agents/trade-failure-triage-lei.md`, allows the tool. In two terminals:
+`dev.mars.agent.demo.DemoMcpServers` starts two separate MCP servers, each
+with one tool and invented data:
+
+| Server | Endpoint | Tool | What it holds |
+|---|---|---|---|
+| LEI registry | `127.0.0.1:3101/mcp` | `registry.lei` | Legal entities: LEI, registration status, renewal dates |
+| SSI database | `127.0.0.1:3102/mcp` | `ssi.lookup` | Standing settlement instructions: active and replaced, with effective dates |
+
+The demo config `pipeline-demo-mcp.yaml` is `pipeline.yaml` plus an
+`mcpServers` entry for each server. Its agent definition,
+`agents/trade-failure-triage-demo-mcp.md`, allows both tools. In two
+terminals:
 
 ```powershell
-.\scripts\run-lei-registry.ps1                          # 127.0.0.1:3101/mcp
-.\scripts\run.ps1 -Config pipeline-lei-registry.yaml    # needs OPENAI_API_KEY
+.\scripts\run-demo-mcp-servers.ps1                  # ports 3101 and 3102
+.\scripts\run.ps1 -Config pipeline-demo-mcp.yaml    # needs OPENAI_API_KEY
 ```
 
-Then send the agent an LEI failure:
+Then send the agent one of these failures:
 
 ```bash
+# Lapsed LEI registration
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
   -d '{"tradeId":"T-200","reason":"LEI not found in registry"}' | jq
+
+# Stale settlement instructions
+curl -s -X POST http://localhost:8080/trade/failures \
+  -H 'content-type: application/json' \
+  -d '{"tradeId":"T-900","reason":"SSI mismatch on pay leg"}' | jq
 ```
 
-`data.lookup` reports the counterparty's LEI as `MISSING`. The registry
-says Acme Corp does have an LEI, but its registration has lapsed. A typical
-run calls `data.lookup` and then `registry.lei`, and uses what the registry
-returned to classify and route the failure. The model decides at run time,
-so the tools it picks can differ between runs. `.\scripts\shutdown.ps1` also
-stops the registry.
+- **T-200:** `data.lookup` reports the counterparty's LEI as `MISSING`. The
+  registry says Acme Corp does have an LEI, but its registration has lapsed.
+- **T-900:** the trade, made on 2026-02-28, carries the BIC `GBAGDEFF`. The
+  SSI database shows that Global Bank AG's USD instructions were replaced on
+  2026-03-02, with a new correspondent and the full BIC `GBAGDEFFXXX`. The
+  trade was enriched with instructions that are now out of date.
+
+The model decides at run time, so the tools it picks can differ between
+runs. `.\scripts\shutdown.ps1` also stops the demo servers.
 
 ## A2A Server
 
