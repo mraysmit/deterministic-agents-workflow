@@ -31,6 +31,12 @@ public final class AgentPrompt {
   /** State key holding the names of skills activated in the current case. */
   public static final String ACTIVE_SKILLS = "activeSkills";
 
+  /**
+   * Trail-entry key holding a stop hook's reason when it kept the agent from
+   * stopping on that turn (see {@link dev.mars.agent.runner.StopHook}).
+   */
+  public static final String STOP_BLOCKED = "stopBlocked";
+
   private final AgentDefinition definition;
   private final AgentSkills skills;
 
@@ -120,6 +126,9 @@ public final class AgentPrompt {
                 .append("\">\n").append(read.getString("content")).append("\n</file>\n");
             continue;
           }
+        } else if ("FINISH".equals(command.getString("intent"))) {
+          sb.append("- Replied to finish the case:\n")
+              .append(command.getString("message", "")).append("\n");
         } else {
           sb.append("- Tool: `").append(command.getString("tool", "?")).append("`\n");
           sb.append("- Args: ").append(command.getJsonObject("args", new JsonObject()).encode())
@@ -128,6 +137,10 @@ public final class AgentPrompt {
         JsonObject result = entry.getJsonObject("toolResult");
         if (result != null) {
           sb.append("- Result:\n```json\n").append(result.encodePrettily()).append("\n```\n");
+        }
+        String blocked = entry.getString(STOP_BLOCKED);
+        if (blocked != null) {
+          sb.append("- Not finished. The case is not done yet: ").append(blocked).append("\n");
         }
       }
     }

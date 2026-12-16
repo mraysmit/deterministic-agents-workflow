@@ -79,7 +79,10 @@ class BundledAgentConformanceTest {
     for (String rule : List.of(
         "Use this as the FIRST step in every investigation",
         "CRITICAL — sanctions hit, credit event, cascading failure, or regulatory breach",
-        "CRITICAL     → `pagerduty` — team: RiskManagement or Compliance",
+        "CRITICAL     → `pagerduty`",
+        "`ReferenceData` → `ReferenceData`",
+        "`CreditRisk`    → `RiskManagement`",
+        "Always raise a ticket for MEDIUM, HIGH, or CRITICAL severity",
         "`ComplianceHold`    — REQUIRED for any sanctions or AML issue (CRITICAL)",
         "Raising a ticket is a terminal action")) {
       assertTrue(all.contains(rule), "missing rule: " + rule);

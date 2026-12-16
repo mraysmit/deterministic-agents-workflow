@@ -44,6 +44,7 @@ schema:
 agent:
   definition: "agents/trade-failure-triage.md"
   timeoutMs: 60000
+  stopHooks: [ticket-required]
 
 handlers:
   - reason: "Missing ISIN"

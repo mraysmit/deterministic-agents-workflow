@@ -228,4 +228,69 @@ class AgentRunnerVerticleTest {
       ctx.completeNow();
     });
   }
+
+  @Test
+  void stop_hook_keeps_the_agent_going_until_it_allows_the_stop(Vertx vertx,
+                                                                 VertxTestContext ctx) {
+    // The model tries to finish first; the hook wants test.tool called.
+    var states = new java.util.ArrayList<JsonObject>();
+    LlmClient llm = (event, state) -> {
+      states.add(state.copy());
+      boolean called = state.getJsonArray("trail", new io.vertx.core.json.JsonArray()).stream()
+          .anyMatch(e -> "test.tool".equals(((JsonObject) e).getJsonObject("command")
+              .getString("tool")));
+      return Future.succeededFuture(called || states.size() == 1
+          ? new JsonObject().put("intent", "FINISH").put("message", "done")
+          : new JsonObject().put("intent", "CALL_TOOL").put("tool", "test.tool")
+              .put("args", new JsonObject()).put("stop", false));
+    };
+    StopHook needsTool = (event, trail) -> trail.stream()
+        .anyMatch(e -> "test.tool".equals(((JsonObject) e).getJsonObject("command")
+            .getString("tool")))
+        ? java.util.Optional.empty() : java.util.Optional.of("call test.tool first.");
+
+    var verticle = new AgentRunnerVerticle("test.agent.hook", llm,
+        registry(stubTool("test.tool")), new InMemoryMemoryStore(), "tradeId",
+        dev.mars.agent.skills.AgentSkills.none(), java.util.List.of(needsTool));
+
+    vertx.deployVerticle(verticle).compose(id ->
+      vertx.eventBus().request("test.agent.hook",
+          new JsonObject().put("tradeId", "T-9").put("reason", "test"))
+    ).onSuccess(reply -> ctx.verify(() -> {
+      JsonObject body = (JsonObject) reply.body();
+      assertEquals("ok", body.getString("status"));
+      assertEquals("done", body.getString("summary"));
+      var trail = body.getJsonArray("trail");
+      assertEquals(3, trail.size(), "blocked finish, tool call, allowed finish");
+      assertEquals("call test.tool first.", trail.getJsonObject(0).getString("stopBlocked"));
+      assertNull(trail.getJsonObject(2).getString("stopBlocked"));
+      // The model saw why it could not finish.
+      assertEquals("call test.tool first.", states.get(1).getJsonArray("trail")
+          .getJsonObject(0).getString("stopBlocked"));
+      ctx.completeNow();
+    })).onFailure(ctx::failNow);
+  }
+
+  @Test
+  void a_stop_hook_that_never_allows_the_stop_ends_at_the_turn_limit(Vertx vertx,
+                                                                      VertxTestContext ctx) {
+    LlmClient llm = (event, state) -> Future.succeededFuture(
+        new JsonObject().put("intent", "FINISH").put("message", "done"));
+    StopHook never = (event, trail) -> java.util.Optional.of("not yet.");
+    var verticle = new AgentRunnerVerticle("test.agent.never", llm,
+        registry(stubTool("test.tool")), new InMemoryMemoryStore(), "tradeId",
+        dev.mars.agent.skills.AgentSkills.none(), java.util.List.of(never));
+
+    vertx.deployVerticle(verticle, new DeploymentOptions().setConfig(
+            new JsonObject().put("agent.max.turns", 3)))
+        .compose(id -> vertx.eventBus().request("test.agent.never",
+            new JsonObject().put("tradeId", "T-10").put("reason", "test")))
+        .onSuccess(reply -> ctx.verify(() -> {
+          JsonObject body = (JsonObject) reply.body();
+          assertEquals("error", body.getString("status"));
+          assertTrue(body.getString("reason").contains("Turn limit"));
+          assertEquals(3, body.getJsonArray("trail").size());
+          ctx.completeNow();
+        })).onFailure(ctx::failNow);
+  }
 }

@@ -369,7 +369,7 @@ Each turn, the model does exactly one of four things:
 | A tool call | `CALL_TOOL` | Checks the tool is on the allow-list and the arguments match its schema, then invokes it. If the arguments are invalid, the model gets `{isError: true, error: "Invalid arguments: ..."}` back and can correct them on the next turn. |
 | An `activate_skill` call | `ACTIVATE_SKILL` | Adds the skill to the case. Its content is in the system prompt from the next turn on. |
 | A `read_skill_file` call | `READ_SKILL_FILE` | Returns the file's content, which the model sees in its turn history. Reading doesn't count as acting: a case that only reads files still ends as `no_action`. |
-| Plain text | `FINISH` | Ends the case. The text becomes the result's `summary`. |
+| Plain text | `FINISH` | Ends the case, unless a stop hook blocks it (see below). The text becomes the result's `summary`. |
 
 This is the convention the Anthropic API's tool-use loop uses: the model ends
 the case by answering instead of calling a tool. Which actions should end a
@@ -379,6 +379,37 @@ loop straight away, for an `LlmClient` that sets it. The result's `status` is
 `ok`, or `no_action` if the model
 finished without calling any tool. If `maxTurns` is reached first, the case
 fails with "Turn limit reached (safety stop)".
+
+### Stop hooks
+
+A skill can tell the model what must happen before it finishes, but nothing
+makes the model do it. In live runs, the agent classified cases HIGH and then
+finished without the ticket the escalation-routing skill requires. A stop
+hook turns a rule like that into something the runner enforces. It works like
+Claude Code's Stop hooks:
+
+- Whenever the agent asks to stop (`FINISH`, or a command with
+  `stop: true`), the runner calls each `StopHook` with the trail so far.
+- A hook that blocks returns a reason. The runner records the reason on that
+  turn as `stopBlocked`, the model sees it in its turn history, and the loop
+  carries on.
+- `maxTurns` still applies. If a hook never lets the agent stop, the case
+  fails with the turn-limit error.
+
+The runner in `agent-core` holds no rules of its own. Hooks are supplied by
+the application and listed in `pipeline.yaml`:
+
+```yaml
+agent:
+  stopHooks: [ticket-required]
+```
+
+| Alias | Rule | Needs tools |
+|---|---|---|
+| `ticket-required` | A case whose latest successful `case.classify` is MEDIUM, HIGH or CRITICAL can't finish until `case.raiseTicket` has succeeded. | `case.classify`, `case.raiseTicket` |
+
+Startup fails if a hook needs a tool the agent definition doesn't allow,
+because the hook would then block until the turn limit.
 
 ---
 
@@ -825,7 +856,8 @@ Coverage by module:
 - `DeterministicFailureProcessorVerticle` routing and handler dispatch
 - `AgentRunnerVerticle` and `AgentRunnerProtocolTest` — turn limits, tool
   dispatch, schema violations returned to the model, `FINISH` / `no_action`,
-  and skill activation — driven by inline `LlmClient` lambdas, not by any
+  skill activation, and stop hooks that block a finish (the model sees why)
+  or never let go (turn limit) — driven by inline `LlmClient` lambdas, not by any
   stub implementation
 - `HttpApiVerticle` routing and request validation
 - `EventSinkVerticle` event bus publishing
@@ -847,6 +879,9 @@ Coverage by module:
   errors and a lost server as `isError` results, and load failures for an
   unreachable server, a bad token, a missing tool and a name offered by two
   servers
+- `TicketRequiredStopHookTest` — the hook blocks a MEDIUM-or-higher case with
+  no successful ticket, ignores failed calls, follows the latest
+  classification, and the factory rejects unknown aliases and missing tools
 - `MainVerticleMcpServersTest` — the full pipeline starts with a reachable
   `mcpServers` entry and shows it in the pipeline UI (without its token),
   and fails to start when one is unreachable or a remote

@@ -14,6 +14,7 @@ import java.util.List;
  *   definition: "agents/trade-failure-triage.md"
  *   timeoutMs: 60000
  *   skillPaths: ["/etc/trade-agent/skills"]
+ *   stopHooks: [ticket-required]
  * </pre>
  *
  * @param definition path to the agent definition (Markdown with YAML
@@ -22,11 +23,15 @@ import java.util.List;
  * @param timeoutMs  total agent execution budget per case, in milliseconds
  * @param skillPaths extra directories of Agent Skills; they override bundled
  *                   skills (classpath {@code skills/}) with the same name
+ * @param stopHooks  aliases of stop hooks, checked in order whenever the agent
+ *                   asks to stop; resolved by the application (see
+ *                   {@link dev.mars.agent.runner.StopHook})
  */
 public record AgentConfig(
     String definition,
     long timeoutMs,
-    List<String> skillPaths
+    List<String> skillPaths,
+    List<String> stopHooks
 ) {
   public AgentConfig {
     if (definition == null || definition.isBlank()) {
@@ -34,5 +39,6 @@ public record AgentConfig(
     }
     if (timeoutMs <= 0) throw new IllegalArgumentException("timeoutMs must be > 0");
     skillPaths = skillPaths == null ? List.of() : List.copyOf(skillPaths);
+    stopHooks = stopHooks == null ? List.of() : List.copyOf(stopHooks);
   }
 }

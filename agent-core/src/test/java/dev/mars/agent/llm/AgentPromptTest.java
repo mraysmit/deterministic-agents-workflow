@@ -43,6 +43,17 @@ class AgentPromptTest {
   }
 
   @Test
+  void a_blocked_finish_shows_the_reply_and_why_the_case_is_not_done() {
+    JsonObject state = new JsonObject().put("trail", new JsonArray().add(new JsonObject()
+        .put("command", new JsonObject().put("intent", "FINISH").put("message", "All handled."))
+        .put(AgentPrompt.STOP_BLOCKED, "step two is still missing.")));
+    String message = PROMPT.userMessage(new JsonObject(), state);
+    assertTrue(message.contains("- Replied to finish the case:\nAll handled.\n"));
+    assertTrue(message.contains("- Not finished. The case is not done yet: step two is still missing."));
+    assertFalse(message.contains("- Tool: `?`"), "a reply is not shown as a tool call");
+  }
+
+  @Test
   void a_read_file_turn_shows_the_content_not_escaped_json() {
     JsonObject state = new JsonObject().put("trail", new JsonArray().add(new JsonObject()
         .put("command", new JsonObject().put("intent", "READ_SKILL_FILE")

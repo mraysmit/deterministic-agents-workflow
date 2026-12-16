@@ -39,7 +39,8 @@ import java.util.logging.Logger;
  *   <li>records every turn in the {@link MemoryStore} for audit and
  *       context;</li>
  *   <li>stops on {@code FINISH}, on a command with {@code stop: true}, or at
- *       the turn limit.</li>
+ *       the turn limit — unless a {@link StopHook} blocks the stop, in which
+ *       case its reason is recorded on the turn and the loop continues.</li>
  * </ul>
  *
  * <h2>Command protocol</h2>
@@ -75,7 +76,9 @@ public class AgentRunnerVerticle extends AbstractVerticle {
   private final MemoryStore memory;
   private final String caseIdField;
   private final AgentSkills skills;
+  private final List<StopHook> stopHooks;
   private final ToolSchemaValidator validator;
+
 
   private int maxTurns;
   private long executionTimeoutMs;
@@ -102,12 +105,26 @@ public class AgentRunnerVerticle extends AbstractVerticle {
                              Map<String, AgentTool> tools,
                              MemoryStore memory, String caseIdField,
                              AgentSkills skills) {
+    this(listenAddress, llm, tools, memory, caseIdField, skills, List.of());
+  }
+
+  /**
+   * Creates a new agent runner verticle with stop hooks.
+   *
+   * @param stopHooks checked, in order, whenever the agent asks to stop;
+   *                  the first to block keeps it going (see {@link StopHook})
+   */
+  public AgentRunnerVerticle(String listenAddress, LlmClient llm,
+                             Map<String, AgentTool> tools,
+                             MemoryStore memory, String caseIdField,
+                             AgentSkills skills, List<StopHook> stopHooks) {
     this.listenAddress = listenAddress;
     this.llm = llm;
     this.tools = tools;
     this.memory = memory;
     this.caseIdField = caseIdField;
     this.skills = Objects.requireNonNull(skills, "skills");
+    this.stopHooks = List.copyOf(stopHooks);
     Map<String, JsonObject> schemas = new LinkedHashMap<>();
     tools.forEach((name, tool) -> schemas.put(name, tool.schema()));
     this.validator = new ToolSchemaValidator(schemas);
@@ -201,6 +218,14 @@ public class AgentRunnerVerticle extends AbstractVerticle {
         if (outcome.getJsonObject("toolResult") != null) {
           entry.put("toolResult", outcome.getJsonObject("toolResult"));
         }
+        if (outcome.getBoolean("stop", true)) {
+          String blocked = blockingReason(event, trail, entry);
+          if (blocked != null) {
+            LOG.info("Stop blocked by hook for case=" + ctx.caseId() + ": " + blocked);
+            entry.put(AgentPrompt.STOP_BLOCKED, blocked);
+            outcome.put("stop", false);
+          }
+        }
         trail.add(entry);
         ctx.state().put("trail", trail);
         ctx.state().put("last", entry);
@@ -213,6 +238,20 @@ public class AgentRunnerVerticle extends AbstractVerticle {
         LOG.info("Agent completed for case=" + ctx.caseId() + " after " + (step + 1) + " turn(s)");
         return Future.succeededFuture(result(outcome, trail, ctx));
       });
+  }
+
+  /**
+   * The first stop hook's reason for not letting the agent stop after
+   * {@code entry}, or {@code null} if every hook allows it.
+   */
+  private String blockingReason(JsonObject event, JsonArray trail, JsonObject entry) {
+    if (stopHooks.isEmpty()) return null;
+    JsonArray withEntry = trail.copy().add(entry.copy());
+    for (StopHook hook : stopHooks) {
+      var reason = hook.check(event.copy(), withEntry);
+      if (reason.isPresent()) return reason.get();
+    }
+    return null;
   }
 
   private JsonObject result(JsonObject outcome, JsonArray trail, AgentContext ctx) {

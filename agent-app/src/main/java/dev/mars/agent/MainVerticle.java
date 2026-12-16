@@ -14,6 +14,7 @@ import dev.mars.agent.skills.SkillCatalog;
 import dev.mars.agent.a2a.EventBusA2aAgent;
 import dev.mars.agent.api.EventPayloadValidator;
 import dev.mars.a2a.A2aServerVerticle;
+import dev.mars.agent.config.StopHookFactory;
 import dev.mars.agent.config.ToolFactory;
 import dev.mars.agent.event.EventSinkVerticle;
 import dev.mars.agent.llm.LlmClient;
@@ -23,6 +24,7 @@ import dev.mars.agent.memory.MemoryStore;
 import dev.mars.agent.processor.DeterministicFailureProcessorVerticle;
 import dev.mars.agent.processor.FailureHandler;
 import dev.mars.agent.runner.AgentRunnerVerticle;
+import dev.mars.agent.runner.StopHook;
 import dev.mars.agent.tool.AgentTool;
 import dev.mars.agent.tool.RemoteMcpTool;
 import dev.mars.agent.tool.RemoteMcpTools;
@@ -213,11 +215,13 @@ public class MainVerticle extends AbstractVerticle {
     Map<String, AgentTool> agentTools = new LinkedHashMap<>();
     definition.allowedTools(tools.keySet()).forEach(name -> agentTools.put(name, tools.get(name)));
     AgentPrompt prompt = new AgentPrompt(definition, agentSkills);
+    List<StopHook> stopHooks = StopHookFactory.create(cfg.agent().stopHooks(), agentTools.keySet());
     LOG.info("Agent definition loaded: name=" + definition.name()
         + " source=" + definition.source()
         + " tools=" + agentTools.keySet()
         + " preloadedSkills=" + definition.skills()
-        + " activatableSkills=" + agentSkills.activatable().stream().map(s -> s.name()).toList());
+        + " activatableSkills=" + agentSkills.activatable().stream().map(s -> s.name()).toList()
+        + " stopHooks=" + cfg.agent().stopHooks());
 
     // ── Resolve LLM client via factory ──────────────────────────────
     LlmClient llm = LlmClientFactory.create(
@@ -268,7 +272,7 @@ public class MainVerticle extends AbstractVerticle {
         LOG.info("DeterministicFailureProcessorVerticle deployed");
         return vertx.deployVerticle(
           new AgentRunnerVerticle(agent, llm, agentTools, memory, cfg.schema().caseIdField(),
-              agentSkills), childOpts);
+              agentSkills, stopHooks), childOpts);
       })
       .compose(id -> {
         LOG.info("AgentRunnerVerticle deployed");

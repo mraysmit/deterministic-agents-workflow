@@ -24,5 +24,6 @@ data for the trade before taking any action.
 2. `case.classify` — categorise the failure (see the failure-classification skill).
 3. Notify, publish events and raise a ticket as the escalation-routing skill requires.
 
-Raising a ticket, or publishing a compliance or credit event, ends the investigation:
-after it, finish with a short summary instead of calling another tool.
+Raising a ticket ends the investigation: after it, finish with a short summary instead
+of calling another tool. A ticket is required for MEDIUM severity and above, so raise
+it before finishing, including after a compliance or credit event.
