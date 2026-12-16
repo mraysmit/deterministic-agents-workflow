@@ -93,7 +93,7 @@ class BundledAgentConformanceTest {
         "CRITICAL     → `pagerduty`",
         "`ReferenceData` → `ReferenceData`",
         "`CreditRisk`    → `RiskManagement`",
-        "Always raise a ticket for MEDIUM, HIGH, or CRITICAL severity",
+        "Always raise a ticket, whatever the severity",
         "| `Settlement`, `ReferenceData` | any other case: escalated to a person by the ticket | `TradeEscalated` |",
         "Raising a ticket is a terminal action")) {
       assertTrue(all.contains(rule), "missing rule: " + rule);

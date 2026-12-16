@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Upstream trade capture: Static Data Gap scenario (the trade still settles) -->
+<trade xmlns="urn:mars:trade:1.0">
+  <header>
+    <tradeId>T-1100</tradeId>
+    <source>ReferenceData/StaticDataCheck</source>
+    <timestamp>2026-03-03T15:20:05Z</timestamp>
+    <status>MATCHED</status>
+    <failureReason>Counterparty BIC missing from static data</failureReason>
+  </header>
+  <tradeDetails>
+    <direction>BUY</direction>
+    <instrument>
+      <type>GovernmentBond</type>
+      <name>US Treasury 3.25% 2031</name>
+      <isin>US912810SU08</isin>
+      <currency>USD</currency>
+    </instrument>
+    <quantity>500</quantity><!-- thousands of face value -->
+    <price>99.125</price>
+    <notional currency="USD">500000.00</notional>
+    <tradeDate>2026-03-03</tradeDate>
+  </tradeDetails>
+  <counterparty>
+    <name>Brightwater Asset Management</name>
+    <lei>5493001BRIGHTWATER42</lei>
+    <jurisdiction>US</jurisdiction>
+    <bic/><!-- MISSING in static data; settlement does not use it -->
+  </counterparty>
+  <settlement>
+    <placeOfSettlement>Fedwire Securities</placeOfSettlement>
+    <valueDate>2026-03-04</valueDate>
+    <settlementAmount currency="USD">495625.00</settlementAmount>
+    <status>MATCHED</status>
+  </settlement>
+  <book>FI-GOVT-1</book>
+  <venue>XNYS</venue>
+</trade>

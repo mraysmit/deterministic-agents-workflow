@@ -59,9 +59,16 @@ agent:
   # blocks tells the model why, and the agent carries on (up to maxTurns).
   #   classification-required — a case cannot finish until case.classify has
   #                             succeeded
-  #   ticket-required — a case classified MEDIUM or above cannot finish until
-  #                     case.raiseTicket has succeeded
+  #   ticket-required — a classified case cannot finish until case.raiseTicket
+  #                     has succeeded
   stopHooks: [classification-required, ticket-required]
+  # Pre-tool hooks: rules checked before each tool call. A hook that refuses a
+  # call returns its reason to the model as the call's error; the tool is not run.
+  #   classification-follows-data — case.classify must respect the exposure
+  #                     threshold and may not call an unmissed deadline Regulatory
+  #   ticket-matches-classification — case.raiseTicket must carry the category
+  #                     and severity of the latest successful case.classify
+  preToolHooks: [classification-follows-data, ticket-matches-classification]
 
 # ── Deterministic handlers (reason → handler type + params) ──────────────────
 # Supported types:

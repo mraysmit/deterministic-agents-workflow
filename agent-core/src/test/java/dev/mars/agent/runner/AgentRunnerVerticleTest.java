@@ -230,6 +230,56 @@ class AgentRunnerVerticleTest {
   }
 
   @Test
+  void pre_tool_hook_refuses_a_call_without_invoking_the_tool(Vertx vertx,
+                                                             VertxTestContext ctx) {
+    // The model's first call is refused; it sees why and corrects the call.
+    var invoked = new java.util.concurrent.atomic.AtomicInteger();
+    AgentTool counting = new AgentTool() {
+      @Override public String name() { return "test.tool"; }
+      @Override public Future<JsonObject> invoke(JsonObject args, AgentContext c) {
+        invoked.incrementAndGet();
+        return Future.succeededFuture(new JsonObject().put("status", "done"));
+      }
+    };
+    var states = new java.util.ArrayList<JsonObject>();
+    LlmClient llm = (event, state) -> {
+      states.add(state.copy());
+      return Future.succeededFuture(new JsonObject().put("intent", "CALL_TOOL")
+          .put("tool", "test.tool").put("args", new JsonObject().put("ok", states.size() > 1))
+          .put("stop", states.size() > 1));
+    };
+    var seenTrails = new java.util.ArrayList<Integer>();
+    PreToolHook needsOk = (tool, args, trail) -> {
+      seenTrails.add(trail.size());
+      return args.getBoolean("ok") ? java.util.Optional.empty()
+          : java.util.Optional.of(tool + " needs ok=true.");
+    };
+
+    var verticle = new AgentRunnerVerticle("test.agent.pretool", llm,
+        registry(counting), new InMemoryMemoryStore(), "tradeId",
+        dev.mars.agent.skills.AgentSkills.none(), java.util.List.of(),
+        java.util.List.of(needsOk));
+
+    vertx.deployVerticle(verticle).compose(id ->
+      vertx.eventBus().request("test.agent.pretool",
+          new JsonObject().put("tradeId", "T-9").put("reason", "test"))
+    ).onSuccess(reply -> ctx.verify(() -> {
+      JsonObject body = (JsonObject) reply.body();
+      assertEquals("ok", body.getString("status"));
+      var trail = body.getJsonArray("trail");
+      assertEquals(2, trail.size(), "refused call, corrected call");
+      JsonObject refused = trail.getJsonObject(0).getJsonObject("toolResult");
+      assertTrue(refused.getBoolean("isError"));
+      assertEquals("Refused: test.tool needs ok=true.", refused.getString("error"));
+      assertEquals(1, invoked.get(), "the refused call never reached the tool");
+      assertEquals(java.util.List.of(0, 1), seenTrails, "the hook sees the earlier turns");
+      assertEquals("Refused: test.tool needs ok=true.", states.get(1).getJsonArray("trail")
+          .getJsonObject(0).getJsonObject("toolResult").getString("error"));
+      ctx.completeNow();
+    })).onFailure(ctx::failNow);
+  }
+
+  @Test
   void stop_hook_keeps_the_agent_going_until_it_allows_the_stop(Vertx vertx,
                                                                  VertxTestContext ctx) {
     // The model tries to finish first; the hook wants test.tool called.

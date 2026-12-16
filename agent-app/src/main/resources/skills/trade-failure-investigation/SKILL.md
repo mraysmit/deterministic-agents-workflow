@@ -13,7 +13,7 @@ if the failure reason seems obvious.
 
 Every record has `trade`, `counterparty`, `security` and `settlement`. A failure adds
 the sections it is about: `fx`, `relatedTrades`, `screening`, `surveillance`,
-`tradeStructure`, `positions`, `netting`.
+`tradeStructure`, `positions`, `netting`, `staticData`.
 
 If the result's `status` is `not_found`, no reference data is held for the trade:
 classify from the failure reason alone, and say so in the ticket.
@@ -35,6 +35,7 @@ failure-classification skill sets the severity.
 | `settlement.status` = `AMOUNT_MISMATCH` | the amounts disagree: compare `fx.ourRate` and `fx.counterpartyRate` and their dates, and check whether the rate difference accounts for the `discrepancy` | `Settlement` |
 | `settlement.hoursRemaining` > 0 and the trade unmatched | regulatory deadline at risk, not yet missed | `Settlement` |
 | `counterparty.lei` = `MISSING` | the counterparty has no LEI in our static data | `ReferenceData` |
+| another `counterparty` field is `MISSING`, and `settlement.status` = `MATCHED` | a static data gap that does not stop the trade settling: `staticData` says where the value can be found | `ReferenceData` |
 
 Two sections change the severity rather than the category:
 - `tradeStructure`: if the failed trade blocks a linked leg or leaves hedges
@@ -55,8 +56,9 @@ Two sections change the severity rather than the category:
 1. `data.lookup`, then any other lookup tool your instructions name — gather the data.
 2. `case.classify` — category and severity (see the failure-classification skill).
 3. `comms.notify`, then `events.publish`, as the escalation-routing skill says.
-4. `case.raiseTicket` — required for MEDIUM severity and above.
+4. `case.raiseTicket` — required for every case, with the classification's category and
+   severity.
 
 Raising a ticket ends the investigation: after it, finish with a short summary instead
-of calling another tool. The case cannot finish until it is classified, nor, at MEDIUM
-severity and above, until the ticket is raised.
+of calling another tool. The case cannot finish until it is classified and its
+ticket is raised.

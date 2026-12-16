@@ -50,11 +50,11 @@ public final class StopHookFactory {
   private static StopHook create(String alias, Set<String> allowedTools) {
     StopHook hook = switch (alias) {
       case "classification-required" -> {
-        requireTools(alias, allowedTools, ClassificationRequiredStopHook.CLASSIFY_TOOL);
+        requireTools("Stop hook", alias, allowedTools, ClassificationRequiredStopHook.CLASSIFY_TOOL);
         yield new ClassificationRequiredStopHook();
       }
       case "ticket-required" -> {
-        requireTools(alias, allowedTools, TicketRequiredStopHook.CLASSIFY_TOOL,
+        requireTools("Stop hook", alias, allowedTools, TicketRequiredStopHook.CLASSIFY_TOOL,
             TicketRequiredStopHook.TICKET_TOOL);
         yield new TicketRequiredStopHook();
       }
@@ -64,10 +64,11 @@ public final class StopHookFactory {
     return hook;
   }
 
-  private static void requireTools(String alias, Set<String> allowedTools, String... needed) {
+  static void requireTools(String kind, String alias, Set<String> allowedTools,
+                           String... needed) {
     for (String tool : needed) {
       if (!allowedTools.contains(tool)) {
-        throw new IllegalArgumentException("Stop hook " + alias + " needs the agent to be "
+        throw new IllegalArgumentException(kind + " " + alias + " needs the agent to be "
             + "allowed tool " + tool + " (allowed: " + allowedTools + ")");
       }
     }

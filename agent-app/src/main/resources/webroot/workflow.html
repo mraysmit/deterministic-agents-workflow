@@ -41,58 +41,65 @@
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('lei-not-found')">
               <span class="scenario-label">🤖 LEI Not Found</span>
-              <span class="scenario-desc">Agent → Lookup → Classify → Raise Ticket (3-step chain)</span>
+              <span class="scenario-desc">Agent → ReferenceData/HIGH → ReferenceData on Symphony → TradeEscalated → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'lei-not-found')" title="Show API call">···</button>
           </div>
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('unknown')">
               <span class="scenario-label">🧠 Suspicious Pattern</span>
-              <span class="scenario-desc">Agent → Lookup → Classify → Notify Ops (3-step chain)</span>
+              <span class="scenario-desc">Agent → Compliance/HIGH → Compliance on Symphony → ComplianceHold → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'unknown')" title="Show API call">···</button>
           </div>
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('amount-mismatch')">
               <span class="scenario-label">💱 Settlement Mismatch</span>
-              <span class="scenario-desc">Agent → Lookup → Classify (FX analysis) → Ticket → Notify (4-step)</span>
+              <span class="scenario-desc">Agent → Settlement/MEDIUM (FX analysis) → Operations by email → TradeEscalated → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'amount-mismatch')" title="Show API call">···</button>
           </div>
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('duplicate')">
               <span class="scenario-label">👯 Duplicate Trade</span>
-              <span class="scenario-desc">Agent → Lookup → Classify (cross-ref) → Ticket → PagerDuty (4-step)</span>
+              <span class="scenario-desc">Agent → Duplicate/HIGH → TradingDesk on Symphony → DuplicateSuspect → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'duplicate')" title="Show API call">···</button>
           </div>
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('regulatory')">
               <span class="scenario-label">⏰ Regulatory Deadline</span>
-              <span class="scenario-desc">Agent → Lookup → Classify (SEC T+1) → Ticket → PagerDuty (4-step)</span>
+              <span class="scenario-desc">Agent → Settlement/HIGH (SEC T+1 at risk) → SeniorOperations on Symphony → TradeEscalated → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'regulatory')" title="Show API call">···</button>
           </div>
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('sanctions')">
               <span class="scenario-label">🛡️ Sanctions Screening</span>
-              <span class="scenario-desc">Agent → Lookup → Classify (false-positive analysis) → Ticket → Event → Notify (5-step)</span>
+              <span class="scenario-desc">Agent → Compliance/CRITICAL (false-positive evidence) → Compliance paged → ComplianceHold → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'sanctions')" title="Show API call">···</button>
           </div>
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('cascade')">
               <span class="scenario-label">🔗 Multi-Leg Cascade</span>
-              <span class="scenario-desc">Agent → Lookup → Classify (structural reasoning) → Ticket → Event → Notify (5-step)</span>
+              <span class="scenario-desc">Agent → Settlement/CRITICAL (cascade) → SeniorOperations paged → SettlementFailed → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'cascade')" title="Show API call">···</button>
           </div>
           <div class="scenario-row">
             <button class="scenario-btn" onclick="loadScenario('credit-event')">
               <span class="scenario-label">📉 Counterparty Credit Event</span>
-              <span class="scenario-desc">Agent → Lookup → Classify (portfolio/netting) → Ticket → Event → Notify (5-step)</span>
+              <span class="scenario-desc">Agent → CreditRisk/CRITICAL (portfolio/netting) → RiskManagement paged → CreditReview → Ticket</span>
             </button>
             <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'credit-event')" title="Show API call">···</button>
+          </div>
+          <div class="scenario-row">
+            <button class="scenario-btn" onclick="loadScenario('static-data-gap')">
+              <span class="scenario-label">🧾 Static Data Gap</span>
+              <span class="scenario-desc">Agent → ReferenceData/LOW (trade still settles) → ReferenceData by email → TradeEscalated → Ticket</span>
+            </button>
+            <button class="scenario-menu-btn" onclick="toggleScenarioMenu(event,'static-data-gap')" title="Show API call">···</button>
           </div>
         </div>
 

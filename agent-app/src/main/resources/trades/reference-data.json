@@ -132,5 +132,16 @@
       "netAfterCollateral": 5100000,
       "note": "Gross exposure is the sum of positive marks, $9.8M. Close-out netting under the ISDA offsets the -$1.2M swap, leaving $8.6M. Collateral held under the CSA covers $3.5M, leaving $5.1M unsecured."
     }
+  },
+  "T-1100": {
+    "trade": { "tradeDate": "2026-03-03", "direction": "BUY", "quantity": 500, "price": 99.125, "notional": 500000, "currency": "USD", "book": "FI-GOVT-1" },
+    "counterparty": { "name": "Brightwater Asset Management", "lei": "5493001BRIGHTWATER42", "jurisdiction": "US", "rating": "A", "bic": "MISSING" },
+    "security": { "type": "GovernmentBond", "name": "US Treasury 3.25% 2031", "isin": "US912810SU08", "currency": "USD" },
+    "settlement": { "placeOfSettlement": "Fedwire Securities", "status": "MATCHED", "valueDate": "2026-03-04", "amount": 495625, "currency": "USD" },
+    "staticData": {
+      "missingFields": ["counterparty.bic"],
+      "foundElsewhere": { "counterparty.bic": { "value": "BRWAUS33XXX", "source": "the counterparty's active USD settlement instructions" } },
+      "note": "Settlement does not use the missing field: the trade is matched and will settle on its value date."
+    }
   }
 }

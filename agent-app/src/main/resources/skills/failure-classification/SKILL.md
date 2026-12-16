@@ -22,7 +22,8 @@ Exposure is the amount, in USD, that is wrong or would be left unsettled:
 - for an amount mismatch, the `discrepancy`;
 - otherwise the settlement `amount`. A trade that cannot settle — whatever the
   cause, a missing LEI included — leaves its whole settlement amount unsettled,
-  so its exposure is never zero.
+  so its exposure is never zero. A matched trade that will settle on its value date has
+  no exposure.
 Count an amount in EUR or GBP at no less than its face value in USD.
 
 In the `reason`, state the exposure and the severity rule that matched, for example
@@ -33,5 +34,5 @@ Severity rules — apply the first that matches:
   (a failed trade blocks linked trades or leaves hedges mismatched), or regulatory
   deadline missed. These hold whatever the exposure.
 - HIGH     — surveillance alert, regulatory deadline at risk, or exposure of $500k or more
-- MEDIUM   — exposure under $500k that needs a manual correction
-- LOW      — minor data gap on a trade that can still settle, auto-remediable
+- MEDIUM   — exposure above zero and under $500k
+- LOW      — a data gap on a trade that will still settle (`settlement.status` = `MATCHED`): no exposure

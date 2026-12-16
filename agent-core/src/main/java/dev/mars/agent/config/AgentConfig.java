@@ -15,6 +15,7 @@ import java.util.List;
  *   timeoutMs: 60000
  *   skillPaths: ["/etc/trade-agent/skills"]
  *   stopHooks: [ticket-required]
+ *   preToolHooks: [ticket-matches-classification]
  * </pre>
  *
  * @param definition path to the agent definition (Markdown with YAML
@@ -26,12 +27,16 @@ import java.util.List;
  * @param stopHooks  aliases of stop hooks, checked in order whenever the agent
  *                   asks to stop; resolved by the application (see
  *                   {@link dev.mars.agent.runner.StopHook})
+ * @param preToolHooks aliases of pre-tool hooks, checked in order before each
+ *                   tool call; resolved by the application (see
+ *                   {@link dev.mars.agent.runner.PreToolHook})
  */
 public record AgentConfig(
     String definition,
     long timeoutMs,
     List<String> skillPaths,
-    List<String> stopHooks
+    List<String> stopHooks,
+    List<String> preToolHooks
 ) {
   public AgentConfig {
     if (definition == null || definition.isBlank()) {
@@ -40,5 +45,6 @@ public record AgentConfig(
     if (timeoutMs <= 0) throw new IllegalArgumentException("timeoutMs must be > 0");
     skillPaths = skillPaths == null ? List.of() : List.copyOf(skillPaths);
     stopHooks = stopHooks == null ? List.of() : List.copyOf(stopHooks);
+    preToolHooks = preToolHooks == null ? List.of() : List.copyOf(preToolHooks);
   }
 }

@@ -41,10 +41,11 @@ Publish events BEFORE raising the ticket so downstream systems are notified prom
 
 ### case.raiseTicket
 Create a support ticket so a person takes over the fix.
-Always raise a ticket for MEDIUM, HIGH, or CRITICAL severity. This is enforced: the
-case cannot finish until the ticket exists.
-For LOW severity, a ticket is optional — use judgment based on recurrence risk.
-- `category` and `severity` must match the case.classify call.
+Always raise a ticket, whatever the severity: you fix nothing yourself, so the ticket
+is how a person takes over. This is enforced: the case cannot finish until the ticket
+exists.
+- `category` and `severity` must match the latest case.classify call. This is enforced
+  too: a ticket that differs is refused.
 - `summary` should be one concise sentence (≤ 120 chars) describing the problem.
 - `detail` should include: what was found in lookup, classification reasoning,
   what has already been done (notifications, events published), and suggested next action.

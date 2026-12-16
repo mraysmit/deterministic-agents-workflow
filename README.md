@@ -206,7 +206,17 @@ Two surveillance alerts: unusual volume, and a reversal of a trade booked 20
 hours earlier. Like a sanctions flag, the agent escalates it to Compliance and
 does not judge it.
 
-### 10) MCP — mcp-vertx Streamable HTTP (2026-07-28)
+### 10) Static data gap — a LOW case
+```bash
+curl -s -X POST http://localhost:8080/trade/failures \
+  -H 'content-type: application/json' \
+  -d '{"tradeId":"T-1100","reason":"Counterparty BIC missing from static data"}' | jq
+```
+The counterparty's BIC is missing from our static data, but the trade is matched and
+will settle, and the BIC is in its settlement instructions. No exposure, so LOW:
+ReferenceData by email, and still a ticket so someone fills the gap.
+
+### 11) MCP — mcp-vertx Streamable HTTP (2026-07-28)
 
 ```bash
 # Discover server capabilities. Every request is stateless and carries
@@ -236,7 +246,7 @@ curl -s -X POST http://localhost:3001/mcp \
   -d '{"jsonrpc":"2.0","id":"call-1","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"curl","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}},"name":"case.raiseTicket","arguments":{"tradeId":"T-300","category":"ReferenceData","summary":"MCP test"}}}'
 ```
 
-### 11) A2A — send a trade failure from another agent
+### 12) A2A — send a trade failure from another agent
 
 ```bash
 # Discover the Agent Card (public, no headers needed)
@@ -406,37 +416,46 @@ loop straight away, for an `LlmClient` that sets it. The result's `status` is
 finished without calling any tool. If `maxTurns` is reached first, the case
 fails with "Turn limit reached (safety stop)".
 
-### Stop hooks
+### Hooks
 
-A skill can tell the model what must happen before it finishes, but nothing
-makes the model do it. In live runs, the agent classified cases HIGH and then
-finished without the ticket the escalation-routing skill requires. A stop
-hook turns a rule like that into something the runner enforces. It works like
-Claude Code's Stop hooks:
+A skill can tell the model what to do, but nothing makes the model do it. In
+live runs, the agent finished without the ticket the skills require, and
+rated a $1.98M unsettled trade MEDIUM after stating the $1.98M itself. Hooks
+turn rules like these into checks the runner enforces. They work like
+Claude Code's hooks, in two kinds:
 
-- Whenever the agent asks to stop (`FINISH`, or a command with
-  `stop: true`), the runner calls each `StopHook` with the trail so far.
-- A hook that blocks returns a reason. The runner records the reason on that
-  turn as `stopBlocked`, the model sees it in its turn history, and the loop
-  carries on.
-- `maxTurns` still applies. If a hook never lets the agent stop, the case
-  fails with the turn-limit error.
+- **Stop hooks** (`StopHook`, like Claude Code's Stop). Whenever the agent
+  asks to stop (`FINISH`, or a command with `stop: true`), the runner calls
+  each hook with the trail so far. A hook that blocks returns a reason: the
+  runner records it on that turn as `stopBlocked`, the model sees it, and the
+  loop carries on.
+- **Pre-tool hooks** (`PreToolHook`, like Claude Code's PreToolUse). Before
+  each tool call that has passed the allow-list and the schema, the runner
+  calls each hook with the tool, its arguments and the trail. A hook that
+  refuses returns a reason: the tool is not invoked, and the model gets
+  `Refused: <reason>` as the call's error result, so it can correct the call.
 
-The runner in `agent-core` holds no rules of its own. Hooks are supplied by
-the application and listed in `pipeline.yaml`:
+`maxTurns` still applies: if a hook never lets go, the case fails with the
+turn-limit error. The runner in `agent-core` holds no rules of its own. Hooks
+are supplied by the application and listed in `pipeline.yaml`:
 
 ```yaml
 agent:
   stopHooks: [classification-required, ticket-required]
+  preToolHooks: [classification-follows-data, ticket-matches-classification]
 ```
 
-| Alias | Rule | Needs tools |
-|---|---|---|
-| `classification-required` | A case can't finish until `case.classify` has succeeded. Without it, `ticket-required` has no severity to go by. | `case.classify` |
-| `ticket-required` | A case whose latest successful `case.classify` is MEDIUM, HIGH or CRITICAL can't finish until `case.raiseTicket` has succeeded. | `case.classify`, `case.raiseTicket` |
+| Alias | Kind | Rule | Needs tools |
+|---|---|---|---|
+| `classification-required` | stop | A case can't finish until `case.classify` has succeeded. | `case.classify` |
+| `ticket-required` | stop | A classified case can't finish until `case.raiseTicket` has succeeded, at any severity: the agent fixes nothing itself, so the ticket is how a person takes over. | `case.classify`, `case.raiseTicket` |
+| `classification-follows-data` | pre-tool | `case.classify` is refused if it breaks a rule that is arithmetic on the latest `data.lookup`: exposure of $500k or more must be HIGH or CRITICAL, and a deadline with `hoursRemaining` above zero is not `Regulatory`. | `case.classify`, `data.lookup` |
+| `ticket-matches-classification` | pre-tool | `case.raiseTicket` is refused unless its category and severity match the latest successful `case.classify`. | `case.classify`, `case.raiseTicket` |
 
-Startup fails if a hook needs a tool the agent definition doesn't allow,
-because the hook would then block until the turn limit.
+Judgement stays with the model: which signal matters, whether a cascade or a
+sanctions flag makes a case CRITICAL, what goes in the ticket. The hooks
+check only what can be computed. Startup fails if a hook needs a tool the
+agent definition doesn't allow.
 
 ---
 
@@ -472,9 +491,24 @@ outcome per scenario:
 | T-800 | `screening.status` = `FLAGGED` | Compliance | CRITICAL | Compliance, pagerduty | `ComplianceHold` |
 | T-900 | `FAILED`, linked legs and hedges blocked | Settlement | CRITICAL | SeniorOperations, pagerduty | `SettlementFailed` |
 | T-1000 | `previousRating` BBB-, now CCC+ | CreditRisk | CRITICAL | RiskManagement, pagerduty | `CreditReview` |
+| T-1100 | `counterparty.bic` = `MISSING`, settlement `MATCHED` | ReferenceData | LOW | ReferenceData, email | `TradeEscalated` |
 
 Every one of them ends with a ticket. T-100 and T-200 never reach the agent:
 their reasons match deterministic handlers.
+
+The table is `trades/expected-outcomes.json`. `ScenarioDataConsistencyTest`
+checks that it covers every scenario the agent receives and follows the
+routing rules. `scripts/eval-scenarios.ps1` scores live runs against it,
+since the model can still choose differently from one run to the next:
+
+```powershell
+.\scripts\eval-scenarios.ps1 -Runs 3            # against a running pipeline
+.\scripts\eval-scenarios.ps1 -Runs 3 -Demo      # also checks the demo MCP lookups
+```
+
+Each run is a billable model call. A run passes when the classification,
+notification, the single event and the ticket all match, and, with `-Demo`,
+the agent made the registry or SSI lookup that scenario requires.
 
 ### A note on stubs
 
@@ -909,8 +943,9 @@ Coverage by module:
 - `DeterministicFailureProcessorVerticle` routing and handler dispatch
 - `AgentRunnerVerticle` and `AgentRunnerProtocolTest` — turn limits, tool
   dispatch, schema violations returned to the model, `FINISH` / `no_action`,
-  skill activation, and stop hooks that block a finish (the model sees why)
-  or never let go (turn limit) — driven by inline `LlmClient` lambdas, not by any
+  skill activation, stop hooks that block a finish (the model sees why)
+  or never let go (turn limit), and pre-tool hooks that refuse a call without
+  invoking the tool — driven by inline `LlmClient` lambdas, not by any
   stub implementation
 - `HttpApiVerticle` routing and request validation
 - `EventSinkVerticle` event bus publishing
@@ -925,7 +960,8 @@ Coverage by module:
   difference, and the T-1000 netting totals follow from the positions
 - `ScenarioDataConsistencyTest` — the reference data, the UI scenarios and the
   trade XML describe the same trades; LEIs are valid and match the demo
-  registry; dates fall on business days; T-900 carried the replaced SSIs
+  registry; dates fall on business days; T-900 carried the replaced SSIs;
+  every agent scenario has an expected outcome that follows the routing rules
 - `LlmClientFactory` — `openai` param validation, the agent definition's model
   taking precedence, and that `stub` is rejected
 - `BundledAgentConformanceTest` — every bundled `SKILL.md` passes the Agent
@@ -938,11 +974,18 @@ Coverage by module:
   errors and a lost server as `isError` results, and load failures for an
   unreachable server, a bad token, a missing tool and a name offered by two
   servers
-- `TicketRequiredStopHookTest` — the hook blocks a MEDIUM-or-higher case with
-  no successful ticket, ignores failed calls, follows the latest
-  classification, and the factory rejects unknown aliases and missing tools
+- `TicketRequiredStopHookTest` — the hook blocks a classified case, at any
+  severity, with no successful ticket, ignores failed calls, and the factory
+  rejects unknown aliases and missing tools
 - `ClassificationRequiredStopHookTest` — the hook blocks a case with no
   successful `case.classify`
+- `ClassificationFollowsDataHookTest` — against the real reference data:
+  refuses MEDIUM for an unsettled $1.98M trade, accepts MEDIUM for the $4,125
+  mismatch and LOW for the matched T-1100, and refuses `Regulatory` while
+  T-700's deadline is still ahead
+- `TicketMatchesClassificationHookTest` — refuses a ticket whose category or
+  severity differs from the latest successful classification, or that comes
+  before any classification
 - `MainVerticleMcpServersTest` — the full pipeline starts with a reachable
   `mcpServers` entry and shows it in the pipeline UI (without its token),
   and fails to start when one is unreachable or a remote

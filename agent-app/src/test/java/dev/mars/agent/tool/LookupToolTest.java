@@ -46,7 +46,7 @@ class LookupToolTest {
   @Test
   void every_record_has_the_four_common_sections() {
     for (String id : List.of("T-100", "T-200", "T-300", "T-400", "T-500", "T-600", "T-700",
-        "T-800", "T-900", "T-1000")) {
+        "T-800", "T-900", "T-1000", "T-1100")) {
       JsonObject data = data(id);
       for (String section : List.of("trade", "counterparty", "security", "settlement")) {
         assertTrue(data.containsKey(section), id + " has no " + section);
@@ -155,6 +155,15 @@ class LookupToolTest {
     assertEquals("FAILED", structure.getJsonObject("payLeg").getString("status"));
     assertEquals("PENDING", structure.getJsonObject("receiveLeg").getString("status"));
     assertEquals(2, structure.getJsonArray("hedgeTrades").size());
+  }
+
+  @Test
+  void t1100_is_a_static_data_gap_on_a_trade_that_still_settles() {
+    JsonObject data = data("T-1100");
+    assertEquals("MISSING", data.getJsonObject("counterparty").getString("bic"));
+    assertEquals("MATCHED", data.getJsonObject("settlement").getString("status"));
+    assertEquals(List.of("counterparty.bic"),
+        data.getJsonObject("staticData").getJsonArray("missingFields").getList());
   }
 
   @Test

@@ -2,6 +2,8 @@ package dev.mars.agent;
 
 import dev.mars.agent.demo.LeiRegistryTool;
 import dev.mars.agent.demo.SsiTool;
+import dev.mars.agent.config.HandlerConfig;
+import dev.mars.agent.config.PipelineConfigLoader;
 import dev.mars.agent.tool.LookupTool;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -49,6 +51,8 @@ public class ScenarioDataConsistencyTest {
 
   private static final JsonObject SCENARIOS = new JsonObject(resource("webroot/scenarios.json"));
   private static final JsonObject REFERENCE = new JsonObject(resource(LookupTool.DATA_RESOURCE));
+  private static final JsonObject EXPECTED =
+      new JsonObject(resource("trades/expected-outcomes.json"));
 
   static List<String> tradeIds() {
     List<String> ids = new ArrayList<>();
@@ -207,6 +211,43 @@ public class ScenarioDataConsistencyTest {
     assertEquals(carried.getString("account"), replaced.getString("account"));
     assertTrue(LocalDate.parse(active.getString("effectiveFrom")).isAfter(traded));
     assertFalse(carried.getString("beneficiaryBic").equals(active.getString("beneficiaryBic")));
+  }
+
+  /**
+   * Every scenario that reaches the agent has an intended outcome, and the
+   * outcome follows the escalation-routing skill: the category and severity
+   * decide the team, the severity decides the channel.
+   */
+  @Test
+  void every_agent_scenario_has_an_expected_outcome_that_follows_the_routing_rules() {
+    Set<String> handled = PipelineConfigLoader.load("pipeline.yaml").handlers().stream()
+        .map(HandlerConfig::reason).collect(java.util.stream.Collectors.toSet());
+    Set<String> agentTrades = new TreeSet<>();
+    for (String key : SCENARIOS.fieldNames()) {
+      JsonObject scenario = SCENARIOS.getJsonObject(key);
+      if (!handled.contains(scenario.getString("reason"))) {
+        agentTrades.add(scenario.getString("tradeId"));
+      }
+    }
+    assertEquals(agentTrades, new TreeSet<>(EXPECTED.fieldNames()));
+    for (String id : agentTrades) {
+      JsonObject expected = EXPECTED.getJsonObject(id);
+      String category = expected.getString("category");
+      String severity = expected.getString("severity");
+      assertEquals(switch (severity) {
+        case "LOW", "MEDIUM" -> "email";
+        case "HIGH" -> "Symphony";
+        default -> "pagerduty";
+      }, expected.getString("channel"), id);
+      assertEquals(switch (category) {
+        case "Settlement" -> severity.equals("HIGH") || severity.equals("CRITICAL")
+            ? "SeniorOperations" : "Operations";
+        case "Duplicate" -> "TradingDesk";
+        case "Compliance", "Regulatory" -> "Compliance";
+        case "CreditRisk" -> "RiskManagement";
+        default -> category;
+      }, expected.getString("team"), id);
+    }
   }
 
   /** ISO 17442: 20 characters, and the number they spell is 1 modulo 97. */

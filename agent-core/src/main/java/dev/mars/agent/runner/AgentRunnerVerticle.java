@@ -34,6 +34,9 @@ import java.util.logging.Logger;
  *       arguments against each tool's JSON Schema — the same validator the
  *       MCP transport uses — returning violations to the model so it can
  *       correct them;</li>
+ *   <li>runs each {@link PreToolHook} before invoking a tool; a hook that
+ *       refuses the call returns its reason to the model as the call's error
+ *       result, and the tool is not invoked;</li>
  *   <li>activates Agent Skills on request, at most once each per case, and
  *       returns files bundled with loaded skills;</li>
  *   <li>records every turn in the {@link MemoryStore} for audit and
@@ -77,6 +80,7 @@ public class AgentRunnerVerticle extends AbstractVerticle {
   private final String caseIdField;
   private final AgentSkills skills;
   private final List<StopHook> stopHooks;
+  private final List<PreToolHook> preToolHooks;
   private final ToolSchemaValidator validator;
 
 
@@ -118,6 +122,22 @@ public class AgentRunnerVerticle extends AbstractVerticle {
                              Map<String, AgentTool> tools,
                              MemoryStore memory, String caseIdField,
                              AgentSkills skills, List<StopHook> stopHooks) {
+    this(listenAddress, llm, tools, memory, caseIdField, skills, stopHooks, List.of());
+  }
+
+  /**
+   * Creates a new agent runner verticle with stop hooks and pre-tool hooks.
+   *
+   * @param stopHooks    checked, in order, whenever the agent asks to stop;
+   *                     the first to block keeps it going (see {@link StopHook})
+   * @param preToolHooks checked, in order, before each tool call; the first to
+   *                     block refuses the call (see {@link PreToolHook})
+   */
+  public AgentRunnerVerticle(String listenAddress, LlmClient llm,
+                             Map<String, AgentTool> tools,
+                             MemoryStore memory, String caseIdField,
+                             AgentSkills skills, List<StopHook> stopHooks,
+                             List<PreToolHook> preToolHooks) {
     this.listenAddress = listenAddress;
     this.llm = llm;
     this.tools = tools;
@@ -125,6 +145,7 @@ public class AgentRunnerVerticle extends AbstractVerticle {
     this.caseIdField = caseIdField;
     this.skills = Objects.requireNonNull(skills, "skills");
     this.stopHooks = List.copyOf(stopHooks);
+    this.preToolHooks = List.copyOf(preToolHooks);
     Map<String, JsonObject> schemas = new LinkedHashMap<>();
     tools.forEach((name, tool) -> schemas.put(name, tool.schema()));
     this.validator = new ToolSchemaValidator(schemas);
@@ -378,6 +399,21 @@ public class AgentRunnerVerticle extends AbstractVerticle {
           .put("toolResult", new JsonObject()
               .put("isError", true)
               .put("error", "Invalid arguments: " + violation)));
+    }
+
+    JsonArray trail = ctx.state().getJsonArray("trail", new JsonArray());
+    for (PreToolHook hook : preToolHooks) {
+      var refused = hook.check(toolName, args.copy(), trail.copy());
+      if (refused.isPresent()) {
+        LOG.info("Tool call refused by hook: tool=" + toolName + " case=" + ctx.caseId()
+            + ": " + refused.get());
+        return Future.succeededFuture(new JsonObject()
+            .put("stop", false)
+            .put("command", cmd)
+            .put("toolResult", new JsonObject()
+                .put("isError", true)
+                .put("error", "Refused: " + refused.get())));
+      }
     }
 
     LOG.info("Invoking tool=" + toolName + " for case=" + ctx.caseId() + " args=" + args.encode());

@@ -45,6 +45,7 @@ agent:
   definition: "agents/trade-failure-triage.md"
   timeoutMs: 60000
   stopHooks: [classification-required, ticket-required]
+  preToolHooks: [classification-follows-data, ticket-matches-classification]
 
 handlers:
   - reason: "Missing ISIN"

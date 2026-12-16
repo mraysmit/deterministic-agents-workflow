@@ -1,0 +1,11 @@
+{
+  "T-300":  { "category": "ReferenceData", "severity": "HIGH",     "team": "ReferenceData",    "channel": "Symphony",  "event": "TradeEscalated",   "demoTools": ["registry.lei"] },
+  "T-400":  { "category": "Compliance",    "severity": "HIGH",     "team": "Compliance",       "channel": "Symphony",  "event": "ComplianceHold",   "demoTools": [] },
+  "T-500":  { "category": "Settlement",    "severity": "MEDIUM",   "team": "Operations",       "channel": "email",     "event": "TradeEscalated",   "demoTools": [] },
+  "T-600":  { "category": "Duplicate",     "severity": "HIGH",     "team": "TradingDesk",      "channel": "Symphony",  "event": "DuplicateSuspect", "demoTools": [] },
+  "T-700":  { "category": "Settlement",    "severity": "HIGH",     "team": "SeniorOperations", "channel": "Symphony",  "event": "TradeEscalated",   "demoTools": [] },
+  "T-800":  { "category": "Compliance",    "severity": "CRITICAL", "team": "Compliance",       "channel": "pagerduty", "event": "ComplianceHold",   "demoTools": [] },
+  "T-900":  { "category": "Settlement",    "severity": "CRITICAL", "team": "SeniorOperations", "channel": "pagerduty", "event": "SettlementFailed", "demoTools": ["ssi.lookup"] },
+  "T-1000": { "category": "CreditRisk",    "severity": "CRITICAL", "team": "RiskManagement",   "channel": "pagerduty", "event": "CreditReview",     "demoTools": [] },
+  "T-1100": { "category": "ReferenceData", "severity": "LOW",      "team": "ReferenceData",    "channel": "email",     "event": "TradeEscalated",   "demoTools": [] }
+}

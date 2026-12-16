@@ -48,8 +48,8 @@ class TicketRequiredStopHookTest {
   void blocks_a_high_case_without_a_ticket() {
     Optional<String> reason = check(classify("HIGH"), FINISH);
     assertTrue(reason.isPresent());
-    assertEquals("the case is classified HIGH, and a ticket is required for MEDIUM severity "
-        + "and above. Call case.raiseTicket for it, then finish.", reason.get());
+    assertEquals("the case is classified HIGH, and every classified case needs a ticket. "
+        + "Call case.raiseTicket for it, then finish.", reason.get());
   }
 
   @Test
@@ -64,17 +64,17 @@ class TicketRequiredStopHookTest {
   }
 
   @Test
-  void low_and_unclassified_cases_may_finish_without_a_ticket() {
-    assertEquals(Optional.empty(), check(classify("LOW"), FINISH));
+  void every_severity_needs_a_ticket_but_unclassified_cases_are_left_alone() {
+    assertTrue(check(classify("LOW"), FINISH).isPresent());
+    assertEquals(Optional.empty(), check(classify("low"), ticket(true), FINISH));
     assertEquals(Optional.empty(), check(FINISH));
   }
 
   @Test
-  void the_latest_successful_classification_decides() {
-    assertEquals(Optional.empty(), check(classify("HIGH"), classify("LOW"), FINISH));
+  void a_failed_classification_does_not_count() {
     JsonObject failedReclassify = call("case.classify", new JsonObject().put("severity", "LOW"),
         new JsonObject().put("isError", true));
-    assertTrue(check(classify("HIGH"), failedReclassify, FINISH).isPresent());
+    assertEquals(Optional.empty(), check(failedReclassify, FINISH));
   }
 
   @Test
