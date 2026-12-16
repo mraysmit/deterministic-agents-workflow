@@ -225,6 +225,34 @@ class OpenAiLlmClientTest {
         "http://localhost:1", "sk", "m", List.of(clash), prompt(List.of())));
   }
 
+  private static AgentTool named(String name) {
+    return new AgentTool() {
+      @Override public String name() { return name; }
+      @Override public Future<JsonObject> invoke(JsonObject args, AgentContext context) {
+        return Future.succeededFuture(new JsonObject());
+      }
+    };
+  }
+
+  @Test
+  void tool_names_that_sanitize_to_one_api_name_are_rejected(Vertx vertx) {
+    var err = assertThrows(IllegalArgumentException.class, () -> new OpenAiLlmClient(vertx,
+        "http://localhost:1", "sk", "m",
+        List.of(named("refdata.lei"), named("refdata_lei")), prompt(List.of())));
+    assertEquals("Tool names 'refdata.lei' and 'refdata_lei' are both sent to the OpenAI API "
+        + "as 'refdata_lei'", err.getMessage());
+  }
+
+  @Test
+  void tool_names_the_api_cannot_accept_are_rejected(Vertx vertx) {
+    for (String name : List.of("refdata/lei", "x".repeat(65), "")) {
+      assertThrows(IllegalArgumentException.class, () -> new OpenAiLlmClient(vertx,
+          "http://localhost:1", "sk", "m", List.of(named(name)), prompt(List.of())), name);
+    }
+    assertDoesNotThrow(() -> new OpenAiLlmClient(vertx, "http://localhost:1", "sk", "m",
+        List.of(named("x".repeat(64)), named("data.lookup-v2")), prompt(List.of())));
+  }
+
   @Test
   void read_skill_file_is_offered_only_for_loaded_skills_with_files(Vertx vertx,
                                                                    VertxTestContext ctx) {

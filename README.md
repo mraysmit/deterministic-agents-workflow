@@ -732,7 +732,9 @@ Coverage by module:
   rejected / failed / timed-out tasks, and Agent Card construction
 - `OpenAiLlmClient` request/response mapping through a local protocol fixture:
   tool call, text reply as `FINISH`, preloaded skills in the prompt,
-  `activate_skill` offered with an enum and withdrawn once a skill is loaded
+  `activate_skill` offered with an enum and withdrawn once a skill is loaded,
+  and tool names the API would reject (invalid, or two that sanitize to one
+  function name) refused at construction
 - `AgentDefinition` and `MarkdownDocument` — frontmatter parsing, list or
   comma-separated tools, allow-list resolution, and invalid definitions
 - `SkillCatalog` and `SkillValidator` — directory scanning, the lenient

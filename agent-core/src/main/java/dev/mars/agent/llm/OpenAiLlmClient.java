@@ -59,6 +59,9 @@ public class OpenAiLlmClient implements LlmClient {
   private final String model;
   private final JsonArray toolsDef;
   private final AgentPrompt prompt;
+  /** A function name the Chat Completions API accepts. */
+  private static final java.util.regex.Pattern API_NAME =
+      java.util.regex.Pattern.compile("^[a-zA-Z0-9_-]{1,64}$");
   /** Maps sanitized API name (dots replaced with underscores) back to real tool name. */
   private final Map<String, String> apiNameToToolName = new HashMap<>();
 
@@ -215,7 +218,10 @@ public class OpenAiLlmClient implements LlmClient {
   /**
    * Converts the agent's {@link AgentTool} list into the OpenAI
    * {@code tools} array format for function-calling.
-   * Tool names containing dots are sanitized to underscores (OpenAI requires ^[a-zA-Z0-9_-]+$).
+   * Tool names containing dots are sanitized to underscores (OpenAI requires
+   * {@code ^[a-zA-Z0-9_-]{1,64}$}). A name that is still invalid, or that
+   * sanitizes to another tool's name, is rejected here rather than by the
+   * API on the first agent turn.
    */
   private static JsonArray buildToolsDef(Collection<AgentTool> tools,
                                          Map<String, String> reverseMap) {
@@ -226,7 +232,16 @@ public class OpenAiLlmClient implements LlmClient {
         throw new IllegalArgumentException("Tool name '" + tool.name()
             + "' is reserved for Agent Skills");
       }
-      reverseMap.put(apiName, tool.name());
+      if (!API_NAME.matcher(apiName).matches()) {
+        throw new IllegalArgumentException("Tool name '" + tool.name() + "' cannot be sent to "
+            + "the OpenAI API: after replacing dots with underscores it must match "
+            + API_NAME.pattern());
+      }
+      String other = reverseMap.putIfAbsent(apiName, tool.name());
+      if (other != null) {
+        throw new IllegalArgumentException("Tool names '" + other + "' and '" + tool.name()
+            + "' are both sent to the OpenAI API as '" + apiName + "'");
+      }
       arr.add(new JsonObject()
           .put("type", "function")
           .put("function", new JsonObject()
