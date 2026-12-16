@@ -162,7 +162,7 @@ const S={
     {p:['-proc_handler','-a2a_proc'],on:['a2a'],tag:'task · result artifact',t:'The reply becomes a completed A2A task whose <code>result</code> artifact holds the pipeline\'s JSON reply.'}
   ]},
   mcp:{name:'Direct tool call (MCP)',case:'tools/call data.lookup',note:'Skips the processor and the model entirely.',steps:[
-    {p:['mcpc_mcps'],on:['mcpc','mcps'],tag:'tools/call',t:'An MCP client sends <code>tools/call</code> over stateless Streamable HTTP with <code>Mcp-Method</code> and <code>Mcp-Name</code> headers. This repo\'s <b>mcp-client</b> module speaks this protocol; it isn\'t wired into the agent yet.'},
+    {p:['mcpc_mcps'],on:['mcpc','mcps'],tag:'tools/call',t:'An MCP client sends <code>tools/call</code> over stateless Streamable HTTP with <code>Mcp-Method</code> and <code>Mcp-Name</code> headers. This repo\'s <b>mcp-client</b> module speaks this protocol too: the agent uses it to call tools on the remote servers listed under <code>mcpServers</code>.'},
     {p:['mcps_tools'],on:['mcps','tools'],tag:'data.lookup',t:'The <b>MCP server</b> checks the arguments against the tool\'s input schema and invokes the same LookupTool the agent uses.'},
     {p:['-mcps_tools','-mcpc_mcps'],on:['mcpc'],tag:'result content',t:'The result comes back as MCP content. A tool that fails comes back as a result marked <code>isError</code>, not a protocol error.'}
   ]}

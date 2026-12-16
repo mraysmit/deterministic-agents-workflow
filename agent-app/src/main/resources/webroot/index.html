@@ -221,6 +221,24 @@
         + (hasDetail ? '<div style="font-size:11px;color:#8b949e;margin-top:4px">' + esc(toolDetails[resolvedName].description) + '</div>' : '')
         + '</div>';
     });
+    // Remote tools, one card each, labelled with their MCP server
+    (cfg.mcpServers || []).forEach(s => {
+      (s.tools || []).forEach(name => {
+        const detail = toolDetails[name];
+        html += '<div class="mini-card' + (detail ? ' mini-card-clickable' : '') + '"'
+          + (detail ? ' data-tool="' + esc(name) + '" title="Click for details"' : '')
+          + '>'
+          + '<div class="mini-card-title">'
+          + '<span class="node-badge badge-mcp" style="font-size:10px;margin-right:6px">MCP</span>'
+          + esc(name)
+          + (detail ? '<span style="float:right;font-size:11px;color:#8b949e;margin-top:1px">ℹ︎</span>' : '')
+          + '</div>'
+          + '<div style="font-size:11px;color:#8b949e;margin-top:4px">'
+          + 'on ' + esc(s.name) + (detail && detail.description ? ' — ' + esc(detail.description) : '')
+          + '</div>'
+          + '</div>';
+      });
+    });
     html += '</div>'
 
     html += '</div>'; // branch-col
@@ -272,6 +290,7 @@
     const rows = [
       ['Handlers', cfg.handlers ? cfg.handlers.length : 0],
       ['Tools', cfg.tools ? cfg.tools.length : 0],
+      ['Remote MCP servers', cfg.mcpServers ? cfg.mcpServers.length : 0],
       ['LLM', cfg.llm.type],
       ['Agent', cfg.agent.name],
       ['Agent max turns', cfg.agent.maxTurns],
@@ -307,6 +326,25 @@
       });
       shtml += '</div>';
     }
+
+    // Remote MCP servers (the agent is their client)
+    (cfg.mcpServers || []).forEach(s => {
+      shtml += '<div class="node" style="margin-bottom:16px">'
+        + '<div class="node-header"><span class="node-badge badge-mcp">MCP</span>'
+        + '<span class="node-title">Remote server — ' + esc(s.name) + '</span></div>';
+      [['Endpoint', s.endpoint],
+       ['Protocol', s.protocol],
+       ['Timeout', s.timeoutMs > 0 ? s.timeoutMs + 'ms' : 'default'],
+       ['Auth', s.authenticated ? 'bearer token' : 'none'],
+       ['Tools', (s.tools || []).join(', ') || '(none)'],
+      ].forEach(([k, v]) => {
+        shtml += '<div class="config-row">'
+          + '<span class="config-key">' + esc(k) + '</span>'
+          + '<span class="config-val">' + esc(String(v)) + '</span>'
+          + '</div>';
+      });
+      shtml += '</div>';
+    });
 
     // Event bus addresses
     shtml += '<div class="node">'

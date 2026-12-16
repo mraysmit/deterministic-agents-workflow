@@ -1,10 +1,12 @@
 package dev.mars.agent.ui;
 
+import dev.mars.agent.config.McpServerConfig;
 import dev.mars.agent.config.PipelineConfig;
 import dev.mars.agent.definition.AgentDefinition;
 import dev.mars.agent.skills.Skill;
 import dev.mars.agent.skills.SkillCatalog;
 import dev.mars.agent.tool.AgentTool;
+import dev.mars.agent.tool.RemoteMcpTool;
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Promise;
 import io.vertx.core.json.JsonArray;
@@ -206,6 +208,25 @@ public class PipelineUiVerticle extends AbstractVerticle {
           .put("port", cfg.mcp().port())
           .put("basePath", cfg.mcp().basePath()));
     }
+
+    // remote MCP servers, with the tools taken from each (never the token)
+    JsonArray servers = new JsonArray();
+    for (McpServerConfig server : cfg.mcpServers()) {
+      JsonArray serverTools = new JsonArray();
+      for (AgentTool t : this.tools) {
+        if (t instanceof RemoteMcpTool remote && remote.serverName().equals(server.name())) {
+          serverTools.add(remote.name());
+        }
+      }
+      servers.add(new JsonObject()
+          .put("name", server.name())
+          .put("endpoint", server.endpoint())
+          .put("protocol", server.protocol())
+          .put("timeoutMs", server.timeoutMs())
+          .put("authenticated", !server.authToken().isEmpty())
+          .put("tools", serverTools));
+    }
+    json.put("mcpServers", servers);
 
     return json;
   }

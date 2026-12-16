@@ -29,6 +29,11 @@
       <artifactId>mcp-vertx</artifactId>
       <version>${mcp-vertx.version}</version>
     </dependency>
+    <dependency>
+      <groupId>dev.mars</groupId>
+      <artifactId>mcp-client</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <dependency>
       <groupId>io.vertx</groupId>

@@ -24,6 +24,8 @@ import dev.mars.agent.processor.DeterministicFailureProcessorVerticle;
 import dev.mars.agent.processor.FailureHandler;
 import dev.mars.agent.runner.AgentRunnerVerticle;
 import dev.mars.agent.tool.AgentTool;
+import dev.mars.agent.tool.RemoteMcpTool;
+import dev.mars.agent.tool.RemoteMcpTools;
 import dev.mars.agent.ui.PipelineUiVerticle;
 import dev.mars.agent.ui.WorkflowUiVerticle;
 import dev.mars.mcp.tool.Tool;
@@ -42,10 +44,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.stream.Collectors;
 import java.util.logging.Logger;
 import java.util.logging.LogManager;
 
@@ -75,6 +78,12 @@ import java.util.logging.LogManager;
  *   <li>{@link LlmClientFactory} — LLM client implementations</li>
  * </ul>
  *
+ * <h2>Remote MCP tools</h2>
+ * Before anything is deployed, the tools of every server under
+ * {@code mcpServers} are listed (see {@link RemoteMcpTools}) and joined
+ * with the local tools, because the LLM client needs every tool schema.
+ * Any failure there fails startup.
+ *
  * <h2>Deployment order</h2>
  * Verticles are deployed sequentially so that event-bus consumers are
  * registered before producers start sending messages:
@@ -101,8 +110,13 @@ public class MainVerticle extends AbstractVerticle {
 
   private static final Logger LOG = Logger.getLogger(MainVerticle.class.getName());
 
+  /** {@code clientInfo} this pipeline sends to remote MCP servers. */
+  static final String CLIENT_NAME = "deterministic-agents-workflow";
+  static final String CLIENT_VERSION = "0.1.0";
+
   private final PipelineConfig pipelineConfig;
   private final MemoryStore memory;
+  private RemoteMcpTools remoteTools;
 
   /**
    * Default constructor: loads configuration from the classpath YAML
@@ -129,22 +143,65 @@ public class MainVerticle extends AbstractVerticle {
     LOG.info("Initialising pipeline from config: addresses=" + cfg.addresses()
         + ", llm=" + cfg.llm().type()
         + ", handlers=" + cfg.handlers().size()
-        + ", tools=" + cfg.tools().size());
+        + ", tools=" + cfg.tools().size()
+        + ", mcpServers=" + cfg.mcpServers().size());
 
-    // ── Resolve addresses ───────────────────────────────────────────
-    String inbound = cfg.addresses().inbound();
-    String agent   = cfg.addresses().agent();
-    String events  = cfg.addresses().events();
+    String events = cfg.addresses().events();
 
     // ── Resolve tools via factory (before LLM — OpenAI needs tool schemas) ──
     AgentTool[] toolArray = cfg.tools().stream()
         .map(tc -> ToolFactory.create(tc.type(), vertx, events))
         .toArray(AgentTool[]::new);
+    // Only local tools are served by this pipeline's own MCP server; remote
+    // ones belong to their servers.
     Map<String, Tool> mcpTools = ToolRegistry.of(toolArray);
-    Map<String, AgentTool> tools = mcpTools.entrySet().stream()
-        .collect(Collectors.toUnmodifiableMap(
-            Map.Entry::getKey, entry -> (AgentTool) entry.getValue()));
+    LOG.info("Local tools resolved: " + mcpTools.keySet());
+
+    // ── Remote MCP tools (listed before the LLM client is built) ────
+    remoteTools = RemoteMcpTools.create(vertx, cfg.mcpServers(), CLIENT_NAME, CLIENT_VERSION);
+    remoteTools.load()
+      .map(remote -> mergeTools(toolArray, remote))
+      .compose(tools -> startPipeline(tools, mcpTools))
+      .onSuccess(v -> startPromise.complete())
+      .onFailure(err -> {
+        LOG.severe("Pipeline deployment failed: " + err.getMessage());
+        remoteTools.close();
+        startPromise.fail(err);
+      });
+  }
+
+  @Override
+  public void stop() {
+    if (remoteTools != null) {
+      remoteTools.close();
+    }
+  }
+
+  /**
+   * Local and remote tools by name. A remote tool may not take a local
+   * tool's name: one would silently replace the other.
+   */
+  private static Map<String, AgentTool> mergeTools(AgentTool[] local, List<AgentTool> remote) {
+    Map<String, AgentTool> tools = new LinkedHashMap<>();
+    for (AgentTool tool : local) {
+      tools.put(tool.name(), tool);
+    }
+    for (AgentTool tool : remote) {
+      if (tools.putIfAbsent(tool.name(), tool) != null) {
+        String server = tool instanceof RemoteMcpTool r ? r.serverName() : "?";
+        throw new IllegalStateException("Tool " + tool.name() + " from MCP server '" + server
+            + "' has the same name as a local tool; drop it with that server's tools filter");
+      }
+    }
     LOG.info("Tools resolved: " + tools.keySet());
+    return Collections.unmodifiableMap(tools);
+  }
+
+  private Future<Void> startPipeline(Map<String, AgentTool> tools, Map<String, Tool> mcpTools) {
+    var cfg = pipelineConfig;
+    String inbound = cfg.addresses().inbound();
+    String agent   = cfg.addresses().agent();
+    String events  = cfg.addresses().events();
 
     // ── Agent definition, skills and tool allow-list ────────────────
     // The definition (agents/<name>.md) says what the agent is; skills are
@@ -205,7 +262,7 @@ public class MainVerticle extends AbstractVerticle {
 
     // ── Deploy verticles in order ───────────────────────────────────
     LOG.info("Deploying verticles in sequence...");
-    vertx.deployVerticle(
+    return vertx.deployVerticle(
           new DeterministicFailureProcessorVerticle(inbound, agent, failureHandlers), childOpts)
       .compose(id -> {
         LOG.info("DeterministicFailureProcessorVerticle deployed");
@@ -269,7 +326,7 @@ public class MainVerticle extends AbstractVerticle {
                 cfg.schema().allowedFields(),
                 cfg.schema().requiredFields()), childOpts);
       })
-      .onSuccess(id -> {
+      .<Void>map(id -> {
         int httpPort      = childConfig.getInteger("http.port", 8080);
         int mcpPort       = childConfig.getInteger("mcp.port", 3001);
         int uiPort        = childConfig.getInteger("ui.port", 8081);
@@ -294,11 +351,7 @@ public class MainVerticle extends AbstractVerticle {
             + row("Runner   " + workflow, W) + "\n"
             + bot('═', W);
         LOG.info(banner);
-        startPromise.complete();
-      })
-      .onFailure(err -> {
-        LOG.severe("Pipeline deployment failed: " + err.getMessage());
-        startPromise.fail(err);
+        return null;
       });
   }
 

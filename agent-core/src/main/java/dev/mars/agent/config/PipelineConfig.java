@@ -62,6 +62,8 @@ import java.util.List;
  *                  disabled)
  * @param a2a       A2A server configuration (nullable; {@code null} means
  *                  disabled)
+ * @param mcpServers remote MCP servers whose tools the agent may call
+ *                  (absent means none); see {@link McpServerConfig}
  *
  * @see PipelineConfigLoader
  */
@@ -74,5 +76,10 @@ public record PipelineConfig(
     List<ToolConfig> tools,
     LlmConfig llm,
     McpConfig mcp,
-    A2aConfig a2a
-) {}
+    A2aConfig a2a,
+    List<McpServerConfig> mcpServers
+) {
+  public PipelineConfig {
+    mcpServers = mcpServers == null ? List.of() : List.copyOf(mcpServers);
+  }
+}

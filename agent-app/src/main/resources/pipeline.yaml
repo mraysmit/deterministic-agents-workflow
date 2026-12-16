@@ -117,6 +117,28 @@ mcp:
   port: 3001
   basePath: ""
 
+# ── Remote MCP servers ──────────────────────────────────────────────
+# The client side of MCP: tools on other MCP servers that the agent may
+# call, beside the local tools above. At startup each server's tools are
+# listed with tools/list; each call is a tools/call. Startup fails if a
+# server cannot be reached, if a tool named in `tools` is missing, or if two
+# tools share a name. The agent definition's `tools` list must name a remote
+# tool for the model to be offered it. Remote tools are not re-served by the
+# MCP server above.
+#
+#   name       label for logs and errors; unique
+#   endpoint   Streamable HTTP endpoint (http or https)
+#   authToken  bearer token; "${ENV_VAR}" resolves from the environment
+#   protocol   auto (default) | stateless (2026-07-28) | session (2025-11-25)
+#   timeoutMs  per-request timeout; default 30000
+#   tools      tools to take from the server; omitted means all
+#
+# mcpServers:
+#   - name: "reference-data"
+#     endpoint: "http://127.0.0.1:3101/mcp"
+#     authToken: "${REFDATA_MCP_TOKEN}"
+#     tools: [refdata.lei]
+
 # ── A2A server ──────────────────────────────────────────────────────
 # When enabled, exposes this pipeline as an A2A v1.0 agent through the
 # sibling mcp-vertx A2aServerVerticle, so other agents can hand it work.

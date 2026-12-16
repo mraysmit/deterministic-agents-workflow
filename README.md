@@ -482,6 +482,41 @@ mcp:
   basePath: ""     # URL prefix for MCP endpoints
 ```
 
+### Remote MCP Servers (client)
+
+The agent can also call tools on other MCP servers, through the `mcp-client`
+module. List them under `mcpServers` in `pipeline.yaml`:
+
+```yaml
+mcpServers:
+  - name: "reference-data"                  # label for logs and errors
+    endpoint: "http://127.0.0.1:3101/mcp"   # Streamable HTTP endpoint
+    authToken: "${REFDATA_MCP_TOKEN}"       # optional bearer token
+    protocol: "auto"                        # auto | stateless | session
+    timeoutMs: 30000                        # per request
+    tools: [refdata.lei]                    # omitted means all
+```
+
+At startup `MainVerticle` lists each server's tools before it builds the
+LLM client, and wraps each one in a `RemoteMcpTool`. That is an `AgentTool`
+with the server's own name, description and input schema. The runner treats
+remote tools like local ones: the agent definition's `tools` list decides
+which ones the model is offered, and their arguments are checked against
+their schema. Each call is a `tools/call`.
+
+Startup fails if:
+
+- a server can't be reached or refuses the request,
+- a tool named in a `tools` filter doesn't exist on its server,
+- two servers offer the same tool name, or
+- a remote tool has a local tool's name.
+
+Skipping a server instead would silently change which tools the agent has.
+Once the pipeline is running, a failed call comes back to the model as an
+`isError` result it can recover from. That covers a tool error, a server that
+has gone away, and a request for input the agent can't give. Remote tools
+aren't re-served by this pipeline's own MCP server.
+
 ## A2A Server
 
 MCP lets a model call this application's *tools*. A2A lets another *agent*
@@ -639,7 +674,6 @@ command format that mirrors MCP's `tools/call` request:
 |---|---|
 | **Resources** | MCP resources for exposing contextual data (e.g. trade details) |
 | **Prompts** | MCP prompt templates for structured LLM interactions |
-| **External tool servers** | Connect to out-of-process MCP servers instead of in-process `Tool` instances (the agent definition's `mcpServers` field) |
 
 The key architectural decision — that **the runner does not choose tools** but
 instead validates and dispatches commands from an external decision-maker (LLM)
@@ -648,10 +682,10 @@ MCP-compatible function-calling requires no changes to the tool layer.
 
 ### Path to Further MCP Adoption
 
-1. **Add an `McpToolAdapter`** — a `Tool` implementation that wraps an MCP
-   server connection, translating `invoke()` calls into MCP `tools/call`
-   JSON-RPC requests. This lets external MCP tools sit alongside in-process
-   tools transparently.
+1. ~~**Add an `McpToolAdapter`**~~ — ✅ Done. `RemoteMcpTool` wraps a tool on
+   a remote MCP server and turns each `invoke()` into a `tools/call` through
+   `mcp-client`, so external tools sit beside in-process ones. See
+   [Remote MCP Servers (client)](#remote-mcp-servers-client).
 
 2. ~~**Expose tools as an MCP server**~~ — ✅ Done. The sibling `mcp-vertx`
    implementation serves `server/discover`, `tools/list`, and `tools/call`
@@ -671,6 +705,7 @@ MCP-compatible function-calling requires no changes to the tool layer.
 |---|---|---|
 | `McpServerVerticle` | sibling `mcp-vertx` | Current MCP transport, validation, security, deadlines, and concurrency controls |
 | `AgentTool` adapter | `agent-core` | Bridges the agent context to the `mcp-vertx` `Tool` SPI |
+| `RemoteMcpTool`, `RemoteMcpTools` | `agent-app` | Tools on remote MCP servers (`mcpServers`), called through `mcp-client` |
 | `AgentDefinition`, `SkillCatalog`, `AgentPrompt` | `agent-core` | Load the agent definition and Agent Skills and assemble the prompt from them |
 | `agents/`, `skills/` | `agent-app` | The agent definition and its skills, as Markdown |
 | `A2aServerVerticle` | sibling `mcp-vertx` | A2A v1.0 HTTP+JSON transport, Agent Card, task store, bearer auth |
@@ -727,7 +762,7 @@ Coverage by module:
   `Mcp-Session-Id`, response size limit, and unreachable servers
 
 **agent-core**
-- Config record validation and defensive copying (`HttpConfig`, `McpConfig`, `A2aConfig`, `LlmConfig`, `HandlerConfig`, `SchemaConfig`)
+- Config record validation and defensive copying (`HttpConfig`, `McpConfig`, `McpServerConfig`, `A2aConfig`, `LlmConfig`, `HandlerConfig`, `SchemaConfig`)
 - `EventBusA2aAgent` — payload extraction and sanitising, completed /
   rejected / failed / timed-out tasks, and Agent Card construction
 - `OpenAiLlmClient` request/response mapping through a local protocol fixture:
@@ -762,6 +797,15 @@ Coverage by module:
   Skills specification, the agent definition names only existing tools and
   skills, and none of the domain rules were lost moving them out of Java
 - Smoke test, deterministic path (hermetic); agent path (live tier)
+- `RemoteMcpToolsTest` — remote tools against a real mcp-vertx server:
+  listing with and without a `tools` filter, structured results, tool
+  errors and a lost server as `isError` results, and load failures for an
+  unreachable server, a bad token, a missing tool and a name offered by two
+  servers
+- `MainVerticleMcpServersTest` — the full pipeline starts with a reachable
+  `mcpServers` entry and shows it in the pipeline UI (without its token),
+  and fails to start when one is unreachable or a remote
+  tool takes a local tool's name
 - `WorkflowA2aIntegrationTest` — full pipeline over the A2A wire format:
   Agent Card discovery, a deterministic failure completing, task retrieval,
   and a text-only message being rejected (hermetic)
