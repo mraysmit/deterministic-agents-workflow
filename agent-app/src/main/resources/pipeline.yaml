@@ -134,10 +134,10 @@ mcp:
 #   tools      tools to take from the server; omitted means all
 #
 # mcpServers:
-#   - name: "reference-data"
+#   - name: "lei-registry"
 #     endpoint: "http://127.0.0.1:3101/mcp"
-#     authToken: "${REFDATA_MCP_TOKEN}"
-#     tools: [refdata.lei]
+#     authToken: "${LEI_REGISTRY_TOKEN}"
+#     tools: [registry.lei]
 
 # ── A2A server ──────────────────────────────────────────────────────
 # When enabled, exposes this pipeline as an A2A v1.0 agent through the

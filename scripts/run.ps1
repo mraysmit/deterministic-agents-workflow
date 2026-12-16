@@ -4,10 +4,13 @@
 # Usage:
 #   .\scripts\run.ps1            # build + run
 #   .\scripts\run.ps1 -SkipBuild # run without rebuilding
+#   .\scripts\run.ps1 -Config pipeline-lei-registry.yaml  # another config
+#                                (a classpath resource in agent-app)
 # ─────────────────────────────────────────────────────────────────
 
 param(
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$Config
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,7 +84,13 @@ try {
     Write-Host "  MCP Server:  http://localhost:3001/mcp"
     Write-Host "  A2A Agent:   http://localhost:3002/.well-known/agent-card.json"
     Write-Host ""
-    mvn exec:java "-Dexec.mainClass=dev.mars.agent.Main" "-Dexec.jvmArgs=-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8" -pl agent-app
+    # exec:java runs in the Maven JVM, so -Dpipeline.config reaches the app.
+    $configArg = @()
+    if ($Config) {
+        $configArg = @("-Dpipeline.config=$Config")
+        Write-Host "  Config:      $Config"
+    }
+    mvn exec:java "-Dexec.mainClass=dev.mars.agent.Main" "-Dexec.jvmArgs=-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8" @configArg -pl agent-app
 } finally {
     Pop-Location
 }

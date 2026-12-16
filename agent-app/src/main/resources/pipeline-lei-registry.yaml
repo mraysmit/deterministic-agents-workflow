@@ -1,0 +1,176 @@
+# ============================================================================
+# Pipeline Configuration — LEI registry demo
+#
+# pipeline.yaml plus one remote MCP server: the agent may call `registry.lei`
+# on the demo LEI registry (dev.mars.agent.demo.LeiRegistryMcpServer), and
+# its definition (agents/trade-failure-triage-lei.md) allows that tool.
+#
+# Start the registry first, then the pipeline:
+#   .\scripts\run-lei-registry.ps1
+#   .\scripts\run.ps1 -Config pipeline-lei-registry.yaml
+# Startup fails if the registry is not running.
+# ============================================================================
+
+# ── Event bus addresses ──────────────────────────────────────────────────────
+addresses:
+  inbound: "trade.failures"
+  agent:   "agent.required"
+  events:  "events.out"
+
+# ── HTTP ingress ─────────────────────────────────────────────────────────────
+http:
+  port: 8080
+  route: "/trade/failures"
+  # Must exceed agent.timeoutMs plus the processor's reply grace period.
+  requestTimeoutMs: 65000
+
+# ── Schema / field validation ────────────────────────────────────────────────
+schema:
+  caseIdField: "tradeId"
+  allowedFields:
+    - tradeId
+    - reason
+    - altIds
+    - counterparty
+    - instrument
+    - notional
+    - currency
+    - settlementDate
+    - book
+    - venue
+  requiredFields:
+    - tradeId
+    - reason
+
+# ── Agent settings ───────────────────────────────────────────────────────────
+agent:
+  # What the agent is — system prompt, model, tool allow-list, maxTurns and
+  # preloaded skills — is defined in this file (Markdown + YAML frontmatter,
+  # the convention Anthropic uses for Claude Code subagents). A filesystem
+  # path is used if it exists, otherwise the classpath resource.
+  definition: "agents/trade-failure-triage-lei.md"
+  # Total agent execution budget. Tool invocation is rejected after this
+  # deadline, preventing late side effects after callers time out.
+  timeoutMs: 60000
+  # Extra Agent Skills directories (agentskills.io SKILL.md folders). They
+  # override the bundled skills under classpath skills/ with the same name.
+  skillPaths: []
+
+# ── Deterministic handlers (reason → handler type + params) ──────────────────
+# Supported types:
+#   lookup-enrich  — looks up and enriches a missing identifier
+#                    params: { identifier: "<name>" }
+#   escalate       — escalates the failure for manual review
+#                    params: (none)
+handlers:
+  - reason: "Missing ISIN"
+    type: "lookup-enrich"
+    params:
+      identifier: "ISIN"
+
+  - reason: "Invalid Counterparty"
+    type: "escalate"
+
+# ── Agent tools ──────────────────────────────────────────────────────────────
+# Supported types:
+#   publish-event  — publishes arbitrary domain events
+#   raise-ticket   — creates a support ticket
+#   lookup         — looks up reference/enrichment data (counterparty, security, settlement)
+#   classify       — classifies failure category and severity
+#   notify         — sends notifications (email, Symphony, pagerduty)
+tools:
+  - type: "publish-event"
+  - type: "raise-ticket"
+  - type: "lookup"
+  - type: "classify"
+  - type: "notify"
+
+# ── LLM client ──────────────────────────────────────────────────────────────
+# Supported types:
+#   openai  — calls a real LLM via OpenAI Chat Completions API
+#             with function-calling for structured tool invocation.
+#             Params: endpoint, apiKey (supports ${ENV_VAR} syntax), and
+#             optionally model — used only when the agent definition has
+#             no `model` field.
+#
+# There is no offline or rule-based option. The agent's decisions come from
+# a real model, or startup fails loudly. Note that the deterministic path
+# (see `handlers` above) never consults the LLM at all — that is the part
+# of the pipeline designed to run without one.
+llm:
+  type: "openai"
+  params:
+    endpoint: "https://api.openai.com/v1"
+    apiKey: "${OPENAI_API_KEY}"
+# ── MCP server ───────────────────────────────────────────────────────
+# When enabled, exposes the agent's tools via the Model Context Protocol
+# through the sibling mcp-vertx server so external MCP clients can
+# discover and invoke them.
+#
+# Endpoints (relative to basePath):
+#   POST /mcp             — stateless Streamable HTTP JSON-RPC endpoint
+#   GET/DELETE /mcp       — 405 Method Not Allowed
+#
+# Supported JSON-RPC methods:
+#   initialize, notifications/initialized, server/discover,
+#   tools/list, tools/call
+mcp:
+  enabled: true
+  port: 3001
+  basePath: ""
+
+# ── Remote MCP servers ──────────────────────────────────────────────
+# The client side of MCP: tools on other MCP servers that the agent may
+# call, beside the local tools above. At startup each server's tools are
+# listed with tools/list; each call is a tools/call. Startup fails if a
+# server cannot be reached, if a tool named in `tools` is missing, or if two
+# tools share a name. The agent definition's `tools` list must name a remote
+# tool for the model to be offered it. Remote tools are not re-served by the
+# MCP server above.
+#
+#   name       label for logs and errors; unique
+#   endpoint   Streamable HTTP endpoint (http or https)
+#   authToken  bearer token; "${ENV_VAR}" resolves from the environment
+#   protocol   auto (default) | stateless (2026-07-28) | session (2025-11-25)
+#   timeoutMs  per-request timeout; default 30000
+#   tools      tools to take from the server; omitted means all
+#
+mcpServers:
+  - name: "lei-registry"
+    endpoint: "http://127.0.0.1:3101/mcp"
+    tools: [registry.lei]
+
+# ── A2A server ──────────────────────────────────────────────────────
+# When enabled, exposes this pipeline as an A2A v1.0 agent through the
+# sibling mcp-vertx A2aServerVerticle, so other agents can hand it work.
+# Each message must carry the trade failure as exactly one JSON data part;
+# it goes to the same inbound address as the HTTP API, so the same field
+# allow-list and deterministic-first routing apply. Free text is ignored.
+#
+# Endpoints:
+#   GET  /.well-known/agent-card.json   — public Agent Card
+#   POST <basePath>/message:send        — send a trade failure (A2A-Version: 1.0)
+#   GET  <basePath>/tasks/{id}          — fetch a task
+#   GET  <basePath>/tasks               — list tasks
+#
+# Binding to a non-loopback host requires authToken. "${A2A_AUTH_TOKEN}"
+# resolves from the environment; unset means no token (loopback only).
+#
+# The Agent Card's name and description come from the agent definition
+# (agent.definition above). Its "skills" below are A2A skills — capabilities
+# advertised to other agents — not Agent Skills (SKILL.md instructions).
+a2a:
+  enabled: true
+  host: "127.0.0.1"
+  port: 3002
+  basePath: "/a2a"
+  authToken: "${A2A_AUTH_TOKEN}"
+  agentVersion: "0.1.0"
+  skills:
+    - id: "trade-failure-triage"
+      name: "Trade failure triage"
+      description: "Send one data part with a JSON trade failure event. Required fields: tradeId, reason. Optional: altIds, counterparty, instrument, notional, currency, settlementDate, book, venue. Returns a task whose 'result' artifact holds the pipeline's JSON reply."
+      tags: ["trade", "settlement", "operations"]
+      examples:
+        - '{"tradeId":"T-100","reason":"Missing ISIN"}'
+        - '{"tradeId":"T-800","reason":"OFAC screening flag on counterparty"}'

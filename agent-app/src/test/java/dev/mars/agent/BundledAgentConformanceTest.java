@@ -13,17 +13,20 @@ import io.vertx.core.Vertx;
 import io.vertx.junit5.VertxExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Build-time conformance of the bundled agent definition and Agent Skills:
  * every SKILL.md passes the specification's strict checks, and the agent
- * definition in pipeline.yaml loads and references only tools and skills
+ * definitions in the bundled pipeline configs load and references only tools and skills
  * that exist.
  */
 @ExtendWith(VertxExtension.class)
@@ -39,15 +42,23 @@ class BundledAgentConformanceTest {
     assertEquals(List.of(), problems);
   }
 
-  @Test
-  void configured_agent_definition_references_existing_tools_and_skills(Vertx vertx) {
-    PipelineConfig cfg = PipelineConfigLoader.load("pipeline.yaml");
+  /** The bundled configs: the default and the LEI registry demo. */
+  @ParameterizedTest
+  @ValueSource(strings = {"pipeline.yaml", "pipeline-lei-registry.yaml"})
+  void configured_agent_definition_references_existing_tools_and_skills(String config) {
+    Vertx vertx = Vertx.vertx();
+    PipelineConfig cfg = PipelineConfigLoader.load(config);
     AgentDefinition definition = AgentDefinition.load(cfg.agent().definition());
 
-    Set<String> configuredTools = cfg.tools().stream()
-        .map(tc -> ToolFactory.create(tc.type(), vertx, "events"))
-        .map(AgentTool::name)
+    // Remote tools count as configured when a server's tools filter names
+    // them; the server itself is not contacted here.
+    Set<String> configuredTools = Stream.concat(
+            cfg.tools().stream()
+                .map(tc -> ToolFactory.create(tc.type(), vertx, "events"))
+                .map(AgentTool::name),
+            cfg.mcpServers().stream().flatMap(server -> server.tools().stream()))
         .collect(Collectors.toSet());
+    vertx.close();
     List<String> allowed = definition.allowedTools(configuredTools);
     assertFalse(allowed.isEmpty());
 

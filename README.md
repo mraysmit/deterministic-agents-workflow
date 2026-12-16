@@ -71,6 +71,7 @@ To restart without rebuilding, or to stop all services:
 
 ```powershell
 .\scripts\run.ps1 -SkipBuild
+.\scripts\run.ps1 -Config pipeline-lei-registry.yaml   # another classpath config
 .\scripts\shutdown.ps1
 ```
 
