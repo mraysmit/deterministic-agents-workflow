@@ -81,7 +81,7 @@ public class ClassifyTool implements AgentTool {
                 .put("description", "Failure category"))
             .put("severity", new JsonObject()
                 .put("type", "string")
-                .put("enum", new JsonArray().add("LOW").add("MEDIUM").add("HIGH").add("CRITICAL"))
+                .put("enum", severities())
                 .put("description", "Severity assessment"))
             .put("reason", new JsonObject()
                 .put("type", "string")
@@ -93,6 +93,11 @@ public class ClassifyTool implements AgentTool {
   public static JsonArray categories() {
     return new JsonArray().add("ReferenceData").add("Settlement").add("Duplicate")
         .add("Compliance").add("Regulatory").add("CreditRisk");
+  }
+
+  /** The severities shared by {@code case.classify} and {@code case.raiseTicket}. */
+  public static JsonArray severities() {
+    return new JsonArray().add("LOW").add("MEDIUM").add("HIGH").add("CRITICAL");
   }
 
   @Override

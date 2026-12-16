@@ -3,7 +3,7 @@
 <trade xmlns="urn:mars:trade:1.0">
   <header>
     <tradeId>T-500</tradeId>
-    <source>SettlementEngine/DTCC</source>
+    <source>SettlementEngine/Clearstream</source>
     <timestamp>2026-03-03T11:22:47Z</timestamp>
     <status>FAILED</status>
     <failureReason>Settlement amount mismatch</failureReason>
@@ -23,18 +23,20 @@
     <tradeDate>2026-03-02</tradeDate>
   </tradeDetails>
   <counterparty>
-    <name>Acme Corp</name>
-    <lei>529900ACMECORP00001</lei>
+    <name>Brightwater Asset Management</name>
+    <lei>5493001BRIGHTWATER42</lei>
     <jurisdiction>US</jurisdiction>
-    <bic>ACMEUS33XXX</bic>
+    <bic>BRWAUS33XXX</bic>
   </counterparty>
   <settlement>
-    <csd>DTCC</csd>
-    <valueDate>2026-03-03</valueDate>
-    <settlementAmount currency="USD">1250000.00</settlementAmount>
-    <counterpartyAmount currency="USD">1500000.00</counterpartyAmount>
-    <discrepancy currency="USD">250000.00</discrepancy>
-    <note>FX rate disagreement — our rate EUR/USD 1.0842 vs counterparty 1.0875</note>
+    <placeOfSettlement>Clearstream Banking Frankfurt</placeOfSettlement>
+    <valueDate>2026-03-04</valueDate>
+    <settlementAmount currency="USD">1355250.00</settlementAmount>
+    <counterpartyAmount currency="USD">1359375.00</counterpartyAmount>
+    <discrepancy currency="USD">4125.00</discrepancy>
+    <status>AMOUNT_MISMATCH</status>
+    <fx pair="EUR/USD" ourRate="1.0842" ourRateDate="2026-03-02"
+        counterpartyRate="1.0875" counterpartyRateDate="2026-03-03"/>
   </settlement>
   <book>EQ-INTL-3</book>
   <venue>XETR</venue>

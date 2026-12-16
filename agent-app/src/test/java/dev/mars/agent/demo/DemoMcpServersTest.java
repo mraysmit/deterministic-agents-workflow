@@ -49,7 +49,7 @@ class DemoMcpServersTest {
         .onComplete(ctx.succeeding(result -> ctx.verify(() -> {
           assertTrue(result.getBoolean("found"));
           JsonObject record = result.getJsonArray("records").getJsonObject(0);
-          assertEquals("529900HNOAA1KXQJUH35", record.getString("lei"));
+          assertEquals("529900HNOAA1KXQJUH54", record.getString("lei"));
           assertEquals("LAPSED", record.getString("registrationStatus"));
           ctx.completeNow();
         })));
@@ -59,7 +59,7 @@ class DemoMcpServersTest {
   void lei_registry_finds_by_lei_and_reports_unknown_ones(Vertx vertx, VertxTestContext ctx)
       throws Exception {
     remote(vertx, new LeiRegistryTool())
-        .compose(tool -> tool.invoke(new JsonObject().put("lei", "549300example99999"), CTX)
+        .compose(tool -> tool.invoke(new JsonObject().put("lei", "549300meridianfze026"), CTX)
             .compose(found -> {
               ctx.verify(() -> assertEquals("Meridian Trading FZE", found.getJsonArray("records")
                   .getJsonObject(0).getString("legalName")));
@@ -108,7 +108,7 @@ class DemoMcpServersTest {
   void ssi_finds_by_lei_across_currencies(Vertx vertx, VertxTestContext ctx) throws Exception {
     remote(vertx, new SsiTool())
         .compose(tool -> tool.invoke(new JsonObject()
-            .put("counterparty", "529900globalbank001"), CTX))
+            .put("counterparty", "529900globalbank0008"), CTX))
         .onComplete(ctx.succeeding(result -> ctx.verify(() -> {
           assertEquals(List.of("USD", "USD", "EUR"), result.getJsonArray("instructions").stream()
               .map(i -> ((JsonObject) i).getString("currency")).toList());
@@ -127,5 +127,13 @@ class DemoMcpServersTest {
           assertEquals("Give a counterparty name or LEI", result.getString("error"));
           ctx.completeNow();
         })));
+  }
+
+  @Test
+  void every_registry_lei_carries_valid_check_digits() {
+    for (LeiRegistryTool.LeiRecord record : LeiRegistryTool.RECORDS) {
+      assertTrue(dev.mars.agent.ScenarioDataConsistencyTest.isValidLei(record.lei()),
+          record.legalName() + ": " + record.lei());
+    }
   }
 }

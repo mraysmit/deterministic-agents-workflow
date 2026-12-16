@@ -80,6 +80,10 @@ public class RaiseTicketTool implements AgentTool {
           .put("type", "string")
           .put("enum", ClassifyTool.categories())
           .put("description", "Failure category, as recorded by case.classify"))
+        .put("severity", new JsonObject()
+          .put("type", "string")
+          .put("enum", ClassifyTool.severities())
+          .put("description", "Severity, as recorded by case.classify"))
         .put("summary", new JsonObject()
           .put("type", "string")
           .put("maxLength", 120)
@@ -108,6 +112,8 @@ public class RaiseTicketTool implements AgentTool {
       .put("tradeId", tradeId)
       .put("category", category)
       .put("summary", args.getString("summary"));
+    String severity = args.getString("severity");
+    if (severity != null) result.put("severity", severity);
     if (detail != null && !detail.isEmpty()) {
       result.put("detail", detail);
     }
@@ -117,6 +123,7 @@ public class RaiseTicketTool implements AgentTool {
       .put("ticketId", ticketId)
       .put("tradeId", tradeId)
       .put("category", category)
+      .put("severity", args.getString("severity"))
       .put("correlationId", ctx.correlationId())
       .put("caseId", ctx.caseId());
     vertx.eventBus().publish(eventsAddress, event);

@@ -11,27 +11,29 @@
   <tradeDetails>
     <direction>SELL</direction>
     <instrument>
-      <type>CreditDefaultSwap</type>
-      <name>Meridian 5Y CDS</name>
+      <type>CorporateBond</type>
+      <name>Harbor Logistics Finance 4.75% 2030</name>
       <isin>XS2530301234</isin>
       <currency>USD</currency>
     </instrument>
-    <notional>5000000.00</notional>
-    <spread>220</spread>
-    <tradeDate>2026-03-03</tradeDate>
+    <quantity>5000</quantity><!-- thousands of face value -->
+    <price>98.40</price>
+    <notional currency="USD">5000000.00</notional>
+    <tradeDate>2026-03-02</tradeDate>
   </tradeDetails>
   <counterparty>
     <name>Meridian Trading FZE</name>
-    <lei>549300EXAMPLE99999</lei>
-    <jurisdiction>UAE</jurisdiction>
-    <registeredAddress>Dubai Multi Commodities Centre, Dubai, UAE</registeredAddress>
-    <ultimateBeneficialOwner>Meridian Holdings Ltd, Limassol, Cyprus</ultimateBeneficialOwner>
+    <lei>549300MERIDIANFZE026</lei>
+    <jurisdiction>AE</jurisdiction>
+    <registeredAddress>Dubai Multi Commodities Centre, Dubai, AE</registeredAddress>
+    <ultimateBeneficialOwner>Meridian Holdings Ltd, Limassol, CY</ultimateBeneficialOwner>
     <rating>BB</rating>
   </counterparty>
   <settlement>
-    <csd>Euroclear</csd>
+    <placeOfSettlement>Euroclear</placeOfSettlement>
     <valueDate>2026-03-04</valueDate>
-    <settlementAmount currency="USD">5000000.00</settlementAmount>
+    <settlementAmount currency="USD">4920000.00</settlementAmount>
+    <status>SCREENING_HOLD</status>
   </settlement>
   <screening>
     <status>FLAGGED</status>
@@ -40,10 +42,10 @@
     <flaggedEntity>Meridian General Trading LLC</flaggedEntity>
     <watchlist>OFAC SDN List</watchlist>
     <watchlistEntryId>SDN-29847</watchlistEntryId>
-    <flaggedJurisdiction>Iran</flaggedJurisdiction>
-    <flagReason>Name similarity 78% — entity 'Meridian General Trading LLC'
-      listed under OFAC SDN for Iranian petroleum sector activity</flagReason>
+    <flaggedJurisdiction>IR</flaggedJurisdiction>
+    <flagReason>Name similarity 78% with 'Meridian General Trading LLC', listed on the
+      OFAC SDN list for Iranian petroleum sector activity</flagReason>
   </screening>
-  <book>CREDIT-DERIV-1</book>
+  <book>LDN-EM</book>
   <venue>OTC</venue>
 </trade>

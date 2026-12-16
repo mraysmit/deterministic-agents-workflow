@@ -48,7 +48,7 @@ class RemoteMcpToolsTest {
     }
     @Override public Future<JsonObject> invoke(JsonObject args, ToolContext context) {
       return Future.succeededFuture(new JsonObject()
-          .put("tradeId", args.getString("tradeId")).put("lei", "529900HNOAA1KXQJUH35"));
+          .put("tradeId", args.getString("tradeId")).put("lei", "529900HNOAA1KXQJUH54"));
     }
   };
 
@@ -123,7 +123,7 @@ class RemoteMcpToolsTest {
         })
         .onComplete(ctx.succeeding(result -> ctx.verify(() -> {
           assertEquals("T-300", result.getString("tradeId"));
-          assertEquals("529900HNOAA1KXQJUH35", result.getString("lei"));
+          assertEquals("529900HNOAA1KXQJUH54", result.getString("lei"));
           assertFalse(result.containsKey("isError"));
           remote.close();
           ctx.completeNow();

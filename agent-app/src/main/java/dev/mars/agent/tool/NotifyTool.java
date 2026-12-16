@@ -84,7 +84,8 @@ public class NotifyTool implements AgentTool {
                 .put("description", "Notification channel"))
             .put("team", new JsonObject()
                 .put("type", "string")
-                .put("description", "Target team, e.g. ReferenceData, Operations, Compliance"))
+                .put("enum", teams())
+                .put("description", "The team that owns the fix"))
             .put("subject", new JsonObject()
                 .put("type", "string")
                 .put("description", "Subject, formatted '<SEVERITY>: <brief issue> for trade <tradeId>'"))
@@ -92,6 +93,12 @@ public class NotifyTool implements AgentTool {
                 .put("type", "string")
                 .put("description", "Notification body text")))
         .put("required", new JsonArray().add("tradeId").add("channel").add("team").add("subject"));
+  }
+
+  /** The teams a notification can go to: those the escalation-routing skill names. */
+  public static JsonArray teams() {
+    return new JsonArray().add("ReferenceData").add("Operations").add("SeniorOperations")
+        .add("TradingDesk").add("Compliance").add("RiskManagement");
   }
 
   @Override

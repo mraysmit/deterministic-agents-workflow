@@ -1,5 +1,6 @@
 package dev.mars.agent.config;
 
+import dev.mars.agent.hook.ClassificationRequiredStopHook;
 import dev.mars.agent.hook.TicketRequiredStopHook;
 import dev.mars.agent.runner.StopHook;
 
@@ -13,6 +14,11 @@ import java.util.logging.Logger;
  * <h2>Supported aliases</h2>
  * <table>
  *   <tr><th>Alias</th><th>Class</th><th>Needs tools</th></tr>
+ *   <tr>
+ *     <td>{@code classification-required}</td>
+ *     <td>{@link ClassificationRequiredStopHook}</td>
+ *     <td>{@code case.classify}</td>
+ *   </tr>
  *   <tr>
  *     <td>{@code ticket-required}</td>
  *     <td>{@link TicketRequiredStopHook}</td>
@@ -43,6 +49,10 @@ public final class StopHookFactory {
 
   private static StopHook create(String alias, Set<String> allowedTools) {
     StopHook hook = switch (alias) {
+      case "classification-required" -> {
+        requireTools(alias, allowedTools, ClassificationRequiredStopHook.CLASSIFY_TOOL);
+        yield new ClassificationRequiredStopHook();
+      }
       case "ticket-required" -> {
         requireTools(alias, allowedTools, TicketRequiredStopHook.CLASSIFY_TOOL,
             TicketRequiredStopHook.TICKET_TOOL);

@@ -57,9 +57,11 @@ agent:
   skillPaths: []
   # Stop hooks: rules checked whenever the agent asks to finish. A hook that
   # blocks tells the model why, and the agent carries on (up to maxTurns).
+  #   classification-required — a case cannot finish until case.classify has
+  #                             succeeded
   #   ticket-required — a case classified MEDIUM or above cannot finish until
   #                     case.raiseTicket has succeeded
-  stopHooks: [ticket-required]
+  stopHooks: [classification-required, ticket-required]
 
 # ── Deterministic handlers (reason → handler type + params) ──────────────────
 # Supported types:

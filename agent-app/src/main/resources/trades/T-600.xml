@@ -5,7 +5,7 @@
     <tradeId>T-600</tradeId>
     <source>TradeCapture/Murex</source>
     <timestamp>2026-03-03T14:32:01Z</timestamp>
-    <status>FAILED</status>
+    <status>PENDING_REVIEW</status>
     <failureReason>Possible duplicate trade</failureReason>
   </header>
   <tradeDetails>
@@ -19,25 +19,26 @@
     </instrument>
     <quantity>10000</quantity>
     <price>187.42</price>
-    <notional>1874200.00</notional>
+    <notional currency="USD">1874200.00</notional>
     <tradeDate>2026-03-03</tradeDate>
   </tradeDetails>
   <counterparty>
-    <name>Acme Corp</name>
-    <lei>529900ACMECORP00001</lei>
+    <name>Halcyon Partners LP</name>
+    <lei>549300HALCYONPTNR074</lei>
     <jurisdiction>US</jurisdiction>
-    <bic>ACMEUS33XXX</bic>
+    <bic>HLCNUS33XXX</bic>
   </counterparty>
   <settlement>
-    <csd>DTCC</csd>
-    <valueDate>2026-03-05</valueDate>
+    <placeOfSettlement>DTCC</placeOfSettlement>
+    <valueDate>2026-03-04</valueDate>
     <settlementAmount currency="USD">1874200.00</settlementAmount>
+    <status>PENDING_REVIEW</status>
   </settlement>
   <relatedTrade>
-    <!-- Previous trade booked 3 seconds earlier with identical details -->
+    <!-- Booked 3 seconds earlier with identical details -->
     <tradeId>T-599</tradeId>
     <bookedAt>2026-03-03T14:31:58Z</bookedAt>
-    <status>SETTLED</status>
+    <status>MATCHED</status>
     <matchScore>0.99</matchScore>
   </relatedTrade>
   <book>EQ-FLOW-1</book>

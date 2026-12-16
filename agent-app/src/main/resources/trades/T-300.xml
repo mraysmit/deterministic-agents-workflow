@@ -16,9 +16,9 @@
       <isin>US912810SU08</isin>
       <currency>USD</currency>
     </instrument>
-    <quantity>2000</quantity>
+    <quantity>2000</quantity><!-- thousands of face value -->
     <price>99.125</price>
-    <notional>1982500.00</notional>
+    <notional currency="USD">2000000.00</notional>
     <tradeDate>2026-03-03</tradeDate>
   </tradeDetails>
   <counterparty>
@@ -28,9 +28,10 @@
     <bic>ACMEUS33XXX</bic>
   </counterparty>
   <settlement>
-    <csd>DTCC</csd>
-    <valueDate>2026-03-05</valueDate>
+    <placeOfSettlement>Fedwire Securities</placeOfSettlement>
+    <valueDate>2026-03-04</valueDate>
     <settlementAmount currency="USD">1982500.00</settlementAmount>
+    <status>UNMATCHED</status>
   </settlement>
   <book>FI-GOVT-1</book>
   <venue>XNYS</venue>

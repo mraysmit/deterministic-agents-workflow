@@ -17,7 +17,7 @@ import java.util.Locale;
  * BICs and accounts, is invented.
  *
  * <p>Global Bank AG's USD instructions changed on 2026-03-02, after T-900
- * was traded on 2026-02-28: a trade enriched with the old instructions
+ * was traded on 2026-02-27: a trade enriched with the old instructions
  * fails to match, which is the most common kind of settlement fail.
  */
 public final class SsiTool implements Tool {
@@ -44,21 +44,21 @@ public final class SsiTool implements Tool {
   }
 
   static final List<Ssi> RECORDS = List.of(
-      new Ssi("529900GLOBALBANK001", "Global Bank AG", "USD", "ACTIVE",
+      new Ssi("529900GLOBALBANK0008", "Global Bank AG", "USD", "ACTIVE",
           "2026-03-02", null, "GBAGDEFFXXX", "CHASUS33XXX", "GB-USD-0042-7781", "FEDWIRE",
           "Re-issued by the counterparty on 2026-02-18 (notice SSI-2026-0218): USD moved "
               + "to a new correspondent, and the beneficiary BIC is now given in full "
               + "11-character form. Trades enriched before 2026-03-02 carry the old "
               + "instructions and must be re-enriched and re-instructed."),
-      new Ssi("529900GLOBALBANK001", "Global Bank AG", "USD", "SUPERSEDED",
+      new Ssi("529900GLOBALBANK0008", "Global Bank AG", "USD", "SUPERSEDED",
           "2021-05-10", "2026-03-01", "GBAGDEFF", "CITIUS33XXX", "GB-USD-0042-1150", "FEDWIRE",
           null),
-      new Ssi("529900GLOBALBANK001", "Global Bank AG", "EUR", "ACTIVE",
+      new Ssi("529900GLOBALBANK0008", "Global Bank AG", "EUR", "ACTIVE",
           "2024-01-15", null, "GBAGDEFFXXX", "GBAGDEFFXXX", "DE89 3704 0044 0532 0130 00",
           "TARGET2", null),
-      new Ssi("529900HNOAA1KXQJUH35", "Acme Corp", "USD", "ACTIVE",
+      new Ssi("529900HNOAA1KXQJUH54", "Acme Corp", "USD", "ACTIVE",
           "2023-07-01", null, "ACMEUS33XXX", "IRVTUS3NXXX", "DTC-PART-0901", "DTCC", null),
-      new Ssi("529900STERLINGHART1", "Sterling & Hart Capital", "GBP", "ACTIVE",
+      new Ssi("529900STERLINGHAR034", "Sterling & Hart Capital", "GBP", "ACTIVE",
           "2022-11-20", null, "STHAGB2LXXX", "STHAGB2LXXX", "CREST-PART-4471", "CREST", null));
 
   @Override

@@ -1,0 +1,136 @@
+{
+  "T-100": {
+    "trade": { "tradeDate": "2026-03-03", "direction": "BUY", "quantity": 5000, "price": 187.42, "notional": 937100, "currency": "USD", "book": "EQ-FLOW-1" },
+    "counterparty": { "name": "Acme Corp", "lei": "MISSING", "jurisdiction": "US", "rating": "BBB+" },
+    "security": { "type": "Equity", "name": "Apple Inc", "isin": "MISSING", "cusip": "037833100", "sedol": "2046251", "currency": "USD", "exchange": "NASDAQ" },
+    "settlement": { "placeOfSettlement": "DTCC", "status": "UNMATCHED", "valueDate": "2026-03-04", "amount": 937100, "currency": "USD" }
+  },
+  "T-200": {
+    "trade": { "tradeDate": "2026-03-03", "direction": "SELL", "quantity": 1000, "price": 98.75, "notional": 1000000, "currency": "USD", "book": "FI-CREDIT-2" },
+    "counterparty": { "name": "UNKNOWN_ENTITY_XYZ", "lei": "INVALID000000000000", "jurisdiction": "UNKNOWN" },
+    "security": { "type": "CorporateBond", "name": "Generic Corp 4.5% 2030", "isin": "US3456781234", "currency": "USD" },
+    "settlement": { "placeOfSettlement": "Euroclear", "status": "UNMATCHED", "valueDate": "2026-03-05", "amount": 987500, "currency": "USD" }
+  },
+  "T-300": {
+    "trade": { "tradeDate": "2026-03-03", "direction": "BUY", "quantity": 2000, "price": 99.125, "notional": 2000000, "currency": "USD", "book": "FI-GOVT-1" },
+    "counterparty": { "name": "Acme Corp", "lei": "MISSING", "jurisdiction": "US", "rating": "BBB+" },
+    "security": { "type": "GovernmentBond", "name": "US Treasury 3.25% 2031", "isin": "US912810SU08", "currency": "USD" },
+    "settlement": { "placeOfSettlement": "Fedwire Securities", "status": "UNMATCHED", "unmatchedReason": "No LEI for the counterparty in our static data, so the trade cannot be matched or reported", "valueDate": "2026-03-04", "amount": 1982500, "currency": "USD" }
+  },
+  "T-400": {
+    "trade": { "tradeDate": "2026-03-03", "direction": "SELL", "quantity": 1, "price": 1.0854, "notional": 15000000, "currency": "EUR", "book": "LDN-FX" },
+    "counterparty": { "name": "Northgate Capital LLP", "lei": "213800NORTHGATE00008", "jurisdiction": "GB", "rating": "A-" },
+    "security": { "type": "FXForward", "name": "EUR/USD FX Forward", "isin": "N/A", "currency": "EUR" },
+    "settlement": { "placeOfSettlement": "CLS", "status": "SURVEILLANCE_HOLD", "valueDate": "2026-03-10", "amount": 15000000, "currency": "EUR" },
+    "surveillance": {
+      "status": "ALERT_OPEN",
+      "raisedBy": "Market surveillance",
+      "raisedAt": "2026-03-03T11:02:00Z",
+      "alerts": [
+        { "type": "UNUSUAL_VOLUME", "detail": "EUR 15,000,000 is 14 times Northgate's 30-day average daily EUR/USD forward volume" },
+        { "type": "RAPID_REVERSAL_WITHIN_24H", "detail": "Reverses a BUY of EUR 15,000,000 forward booked 20 hours earlier, at 2026-03-02T15:40:12Z", "relatedTradeId": "T-401" }
+      ],
+      "note": "An alert is not a finding. Compliance reviews it and decides whether the trade may settle."
+    }
+  },
+  "T-500": {
+    "trade": { "tradeDate": "2026-03-02", "direction": "BUY", "quantity": 8000, "price": 156.25, "notional": 1250000, "currency": "EUR", "book": "EQ-INTL-3" },
+    "counterparty": { "name": "Brightwater Asset Management", "lei": "5493001BRIGHTWATER42", "jurisdiction": "US", "rating": "A" },
+    "security": { "type": "Equity", "name": "Siemens AG", "isin": "DE0007236101", "currency": "EUR", "exchange": "XETR" },
+    "settlement": { "placeOfSettlement": "Clearstream Banking Frankfurt", "status": "AMOUNT_MISMATCH", "valueDate": "2026-03-04", "amount": 1355250, "currency": "USD", "counterpartyAmount": 1359375, "discrepancy": 4125, "discrepancyPct": "0.30%" },
+    "fx": { "pair": "EUR/USD", "ourRate": 1.0842, "ourRateDate": "2026-03-02", "counterpartyRate": 1.0875, "counterpartyRateDate": "2026-03-03" }
+  },
+  "T-600": {
+    "trade": { "tradeDate": "2026-03-03", "direction": "BUY", "quantity": 10000, "price": 187.42, "notional": 1874200, "currency": "USD", "book": "EQ-FLOW-1" },
+    "counterparty": { "name": "Halcyon Partners LP", "lei": "549300HALCYONPTNR074", "jurisdiction": "US", "rating": "BBB+" },
+    "security": { "type": "Equity", "name": "Apple Inc", "isin": "US0378331005", "currency": "USD", "exchange": "NASDAQ" },
+    "settlement": { "placeOfSettlement": "DTCC", "status": "PENDING_REVIEW", "valueDate": "2026-03-04", "amount": 1874200, "currency": "USD", "bookedAt": "2026-03-03T14:32:01Z" },
+    "relatedTrades": [
+      { "tradeId": "T-599", "counterparty": "Halcyon Partners LP", "security": "Apple Inc", "isin": "US0378331005", "direction": "BUY", "quantity": 10000, "price": 187.42, "bookedAt": "2026-03-03T14:31:58Z", "timeDelta": "3 seconds earlier", "status": "MATCHED", "matchScore": 0.99 }
+    ]
+  },
+  "T-700": {
+    "trade": { "tradeDate": "2026-03-02", "direction": "SELL", "quantity": 15000, "price": 402.18, "notional": 6032700, "currency": "USD", "book": "EQ-FLOW-1" },
+    "counterparty": { "name": "Westbrook Capital LLC", "lei": "549300WESTBROOKCAP46", "jurisdiction": "US", "rating": "A-" },
+    "security": { "type": "Equity", "name": "Microsoft Corp", "isin": "US5949181045", "currency": "USD", "exchange": "NASDAQ" },
+    "settlement": { "placeOfSettlement": "DTCC", "status": "UNMATCHED", "unmatchedReason": "The counterparty has not affirmed the trade", "valueDate": "2026-03-03", "amount": 6032700, "currency": "USD", "regulatoryRule": "SEC Rule 15c6-1 (T+1)", "cutoffTime": "16:30 ET", "hoursRemaining": 3.5, "ifMissed": "The trade becomes a reportable settlement fail" }
+  },
+  "T-800": {
+    "trade": { "tradeDate": "2026-03-02", "direction": "SELL", "quantity": 5000, "price": 98.40, "notional": 5000000, "currency": "USD", "book": "LDN-EM" },
+    "counterparty": { "name": "Meridian Trading FZE", "lei": "549300MERIDIANFZE026", "jurisdiction": "AE", "rating": "BB", "registeredAddress": "Dubai Multi Commodities Centre, Dubai, AE", "ultimateBeneficialOwner": "Meridian Holdings Ltd, Limassol, CY" },
+    "security": { "type": "CorporateBond", "name": "Harbor Logistics Finance 4.75% 2030", "isin": "XS2530301234", "currency": "USD" },
+    "settlement": { "placeOfSettlement": "Euroclear", "status": "SCREENING_HOLD", "valueDate": "2026-03-04", "amount": 4920000, "currency": "USD" },
+    "screening": {
+      "status": "FLAGGED",
+      "matchType": "FUZZY_NAME",
+      "matchScore": 0.78,
+      "flaggedEntity": "Meridian General Trading LLC",
+      "watchlist": "OFAC SDN List",
+      "watchlistEntryId": "SDN-29847",
+      "flaggedJurisdiction": "IR",
+      "flagReason": "Name similarity 78% with 'Meridian General Trading LLC', listed on the OFAC SDN list for Iranian petroleum sector activity",
+      "additionalContext": {
+        "ourEntity": "Meridian Trading FZE (AE, DMCC free zone)",
+        "listedEntity": "Meridian General Trading LLC (IR, petroleum)",
+        "nameOverlap": "Meridian + Trading",
+        "jurisdictionMatch": false,
+        "sectorMatch": false,
+        "corporateStructureDifference": "FZE (UAE free zone company) vs LLC (Iran)",
+        "historicalFlags": 0,
+        "yearsAsClient": 7
+      }
+    }
+  },
+  "T-900": {
+    "trade": { "tradeDate": "2026-02-27", "direction": "PAY", "notional": 50000000, "currency": "USD", "book": "RATES-SWAP-1", "effectiveDate": "2026-03-03", "maturityDate": "2031-03-03" },
+    "counterparty": { "name": "Global Bank AG", "lei": "529900GLOBALBANK0008", "jurisdiction": "DE", "rating": "A+" },
+    "security": { "type": "InterestRateSwap", "name": "5Y USD Interest Rate Swap", "isin": "N/A", "currency": "USD" },
+    "settlement": {
+      "placeOfSettlement": "FEDWIRE",
+      "status": "FAILED",
+      "paymentType": "Upfront fee",
+      "valueDate": "2026-03-03",
+      "amount": 2150000,
+      "currency": "USD",
+      "failReason": "SSI mismatch on pay leg: Global Bank AG rejected our payment instruction",
+      "instructions": { "beneficiaryBic": "GBAGDEFF", "agentBic": "CITIUS33XXX", "account": "GB-USD-0042-1150", "enrichedOn": "2026-02-27" }
+    },
+    "tradeStructure": {
+      "type": "Interest Rate Swap",
+      "tenor": "5Y",
+      "notional": 50000000,
+      "payLeg": { "tradeId": "T-900", "direction": "PAY", "rate": "SOFR + 45bps", "frequency": "Quarterly", "status": "FAILED" },
+      "receiveLeg": { "tradeId": "T-901", "direction": "RECEIVE", "rate": "3.75% Fixed", "frequency": "Semi-Annual", "status": "PENDING", "note": "Blocked: the receive leg cannot settle while the pay leg is failed" },
+      "hedgeTrades": [
+        { "tradeId": "T-910", "type": "FX Forward", "notional": 50000000, "status": "SETTLED", "note": "The FX hedge is mismatched if the swap legs do not settle today" },
+        { "tradeId": "T-911", "type": "Treasury Bond Future", "notional": 25000000, "status": "OPEN", "note": "Duration hedge: loses effectiveness with each day of delay" }
+      ],
+      "totalExposure": { "markToMarket": 2750000, "potentialLoss": 850000, "dv01": 42500, "note": "Each 1bp rate move is $42,500 of unhedged exposure" }
+    }
+  },
+  "T-1000": {
+    "trade": { "tradeDate": "2026-03-02", "direction": "BUY", "quantity": 10000, "price": 72.50, "notional": 10000000, "currency": "USD", "book": "FI-CREDIT-2" },
+    "counterparty": { "name": "Sterling & Hart Capital", "lei": "529900STERLINGHAR034", "jurisdiction": "GB", "rating": "CCC+", "previousRating": "BBB-", "downgradeDate": "2026-03-02", "downgradedBy": "S&P Global", "creditWatch": "Negative", "defaultProbability": "23.5%", "cdsSpread": 850 },
+    "security": { "type": "CorporateBond", "name": "Sterling & Hart Capital 6.5% 2029", "isin": "XS2741890035", "currency": "USD" },
+    "settlement": { "placeOfSettlement": "Euroclear", "status": "CREDIT_HOLD", "valueDate": "2026-03-04", "amount": 7250000, "currency": "USD" },
+    "positions": [
+      { "tradeId": "T-1000", "type": "Corporate Bond", "notional": 10000000, "markToMarket": 7250000, "haircut": "27.5%" },
+      { "tradeId": "T-1001", "type": "Interest Rate Swap", "notional": 25000000, "markToMarket": -1200000, "note": "We owe the counterparty on this position" },
+      { "tradeId": "T-1002", "type": "FX Forward", "notional": 15000000, "markToMarket": 450000, "maturity": "2026-06-15" },
+      { "tradeId": "T-1003", "type": "Equity Total Return Swap", "notional": 8000000, "markToMarket": 2100000, "underlier": "FTSE 100" }
+    ],
+    "netting": {
+      "currency": "USD",
+      "isdaMasterAgreement": true,
+      "csa": true,
+      "collateralHeld": 3500000,
+      "collateralType": "US Treasury Bills",
+      "minimumTransferAmount": 500000,
+      "thresholdAmount": 1000000,
+      "grossExposure": 9800000,
+      "netExposure": 8600000,
+      "netAfterCollateral": 5100000,
+      "note": "Gross exposure is the sum of positive marks, $9.8M. Close-out netting under the ISDA offsets the -$1.2M swap, leaving $8.6M. Collateral held under the CSA covers $3.5M, leaving $5.1M unsecured."
+    }
+  }
+}

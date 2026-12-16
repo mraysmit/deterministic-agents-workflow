@@ -3,7 +3,7 @@
 <trade xmlns="urn:mars:trade:1.0">
   <header>
     <tradeId>T-900</tradeId>
-    <source>SettlementEngine/LCH</source>
+    <source>SettlementEngine/Payments</source>
     <timestamp>2026-03-03T10:30:44Z</timestamp>
     <status>FAILED</status>
     <failureReason>Linked trade cascade failure on swap leg</failureReason>
@@ -13,26 +13,32 @@
     <instrument>
       <type>InterestRateSwap</type>
       <name>5Y USD Interest Rate Swap</name>
-      <isin>SWAP-IRS-5Y-T-900</isin>
+      <isin>N/A</isin>
       <currency>USD</currency>
     </instrument>
-    <notional>50000000.00</notional>
-    <tradeDate>2026-02-28</tradeDate>
-    <maturityDate>2031-02-28</maturityDate>
+    <notional currency="USD">50000000.00</notional>
+    <tradeDate>2026-02-27</tradeDate>
+    <effectiveDate>2026-03-03</effectiveDate>
+    <maturityDate>2031-03-03</maturityDate>
   </tradeDetails>
   <counterparty>
     <name>Global Bank AG</name>
-    <lei>529900GLOBALBANK001</lei>
+    <lei>529900GLOBALBANK0008</lei>
     <jurisdiction>DE</jurisdiction>
     <rating>A+</rating>
-    <bic>GBAGDEFF</bic>
   </counterparty>
   <settlement>
-    <csd>LCH SwapClear</csd>
+    <placeOfSettlement>FEDWIRE</placeOfSettlement>
+    <paymentType>Upfront fee</paymentType>
     <valueDate>2026-03-03</valueDate>
     <settlementAmount currency="USD">2150000.00</settlementAmount>
     <status>FAILED</status>
-    <failReason>SSI mismatch on pay leg — our SWIFT BIC GBAGDEFF vs expected GBAGDEFFXXX</failReason>
+    <failReason>SSI mismatch on pay leg: Global Bank AG rejected our payment instruction</failReason>
+    <instructions enrichedOn="2026-02-27">
+      <beneficiaryBic>GBAGDEFF</beneficiaryBic>
+      <agentBic>CITIUS33XXX</agentBic>
+      <account>GB-USD-0042-1150</account>
+    </instructions>
   </settlement>
   <structure>
     <payLeg>
@@ -46,22 +52,22 @@
       <rate>3.75% Fixed</rate>
       <frequency>Semi-Annual</frequency>
       <status>PENDING</status>
-      <note>Blocked — cannot settle receive leg while pay leg is failed</note>
+      <note>Blocked: the receive leg cannot settle while the pay leg is failed</note>
     </receiveLeg>
     <hedgeTrades>
       <trade>
         <tradeId>T-910</tradeId>
         <type>FX Forward</type>
-        <notional>50000000.00</notional>
+        <notional currency="USD">50000000.00</notional>
         <status>SETTLED</status>
-        <note>FX hedge will be mismatched if swap legs don't settle today</note>
+        <note>The FX hedge is mismatched if the swap legs do not settle today</note>
       </trade>
       <trade>
         <tradeId>T-911</tradeId>
         <type>Treasury Bond Future</type>
-        <notional>25000000.00</notional>
+        <notional currency="USD">25000000.00</notional>
         <status>OPEN</status>
-        <note>Duration hedge — losing hedge effectiveness with each day of delay</note>
+        <note>Duration hedge: loses effectiveness with each day of delay</note>
       </trade>
     </hedgeTrades>
   </structure>
@@ -69,7 +75,7 @@
     <markToMarket currency="USD">2750000.00</markToMarket>
     <potentialLoss currency="USD">850000.00</potentialLoss>
     <dv01>42500</dv01>
-    <note>Each 1bp rate move = $42,500 unhedged exposure</note>
+    <note>Each 1bp rate move is $42,500 of unhedged exposure</note>
   </exposure>
   <book>RATES-SWAP-1</book>
   <venue>OTC</venue>

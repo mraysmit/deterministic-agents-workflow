@@ -107,10 +107,12 @@ curl http://localhost:8080/health
 
 ## Try it
 
-Examples 1 is deterministic and repeatable. Everything from 2 onwards runs
+Example 1 is deterministic and repeatable. Everything from 2 onwards runs
 through the model, so the step counts and tool choices described below are
 **typical outcomes, not guarantees** — the agent decides at runtime and will
-not repeat itself exactly. Each needs `OPENAI_API_KEY` set.
+not repeat itself exactly. Each needs `OPENAI_API_KEY` set. The trade IDs and
+reasons are the Workflow UI's scenarios; [Scenario Data](#scenario-data) lists
+what each one should end in.
 
 ### 1) Known deterministic workflow (no agent)
 ```bash
@@ -118,24 +120,31 @@ curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
   -d '{"tradeId":"T-100","reason":"Missing ISIN"}' | jq
 ```
+T-200 with `"reason":"Invalid Counterparty"` is the other deterministic route:
+it publishes `TradeEscalated` and nothing else.
 
 ### 2) Unknown failure (agent classification kicks in)
 ```bash
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
-  -d '{"tradeId":"T-200","reason":"LEI not found in registry"}' | jq
+  -d '{"tradeId":"T-300","reason":"LEI not found"}' | jq
 ```
+The counterparty, Acme Corp, has no LEI in our static data, and the trade is
+worth $1.98M, so the skills make it a HIGH ReferenceData case.
 
-### 3) Sanctions screening — adaptive false-positive analysis
+### 3) Sanctions screening — a weak match the agent must not clear
 ```bash
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
-  -d '{"tradeId":"T-800","reason":"OFAC screening flag on counterparty"}' | jq
+  -d '{"tradeId":"T-800","reason":"OFAC sanctions screening flag on counterparty"}' | jq
 ```
-`LookupTool` returns screening data for this trade ID — jurisdiction, sector,
-entity structure, client history, name-match quality. What the agent makes of
-it is up to the model: typically it weighs those factors, classifies, and picks
-a notification channel proportionate to the assessed risk.
+`LookupTool` returns a fuzzy 78% name match against the OFAC SDN list, with
+evidence that it is a false positive: different jurisdiction, different
+sector, different corporate form, seven years as a client and no earlier
+flags. The routing is fixed whatever the match quality: CRITICAL, Compliance
+paged, `ComplianceHold` published. What the model adds is the assessment —
+the skills tell it to set out the evidence for and against a true match in
+the ticket and leave the decision to Compliance.
 
 ### 4) Multi-leg cascade — structural reasoning
 ```bash
@@ -143,44 +152,61 @@ curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
   -d '{"tradeId":"T-900","reason":"Linked trade cascade failure on swap leg"}' | jq
 ```
-The fixture describes a $50M swap structure with 4 linked trades, an SSI/BIC
-format error as root cause, and $42,500/bp unhedged DV01. The interesting
-question — whether the model classifies on impact rather than on the triviality
-of the root cause — is genuinely open on each run.
+A $50M swap's upfront fee failed because the trade carried Global Bank AG's
+settlement instructions from before they changed. The failed pay leg blocks
+the receive leg and leaves two hedges exposed, $42,500 per basis point. The
+root cause is routine; the skills make the case CRITICAL because it cascades.
+With the demo MCP servers (below) the agent can also find out what changed.
 
 ### 5) Counterparty credit event — cross-domain portfolio analysis
 ```bash
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
-  -d '{"tradeId":"T-1000","reason":"Counterparty credit downgrade to CCC+"}' | jq
+  -d '{"tradeId":"T-1000","reason":"Counterparty credit downgrade detected"}' | jq
 ```
-The fixture holds a 5-notch downgrade across 4 positions ($19.8M gross, $5.1M
-net after ISDA netting and CSA collateral), including an IRS position at
--$1.2M MtM that provides netting benefit. Whether the model spots that
-unwinding it would *increase* net exposure is the thing worth watching.
+The counterparty was cut seven notches, BBB- to CCC+. The fixture holds 4
+positions: $9.8M gross exposure, $8.6M after ISDA netting, $5.1M after CSA
+collateral. One of them, an interest rate swap at -$1.2M, is the netting
+benefit: unwinding it would *increase* net exposure. Whether the model points
+that out in the ticket is the thing worth watching.
 
-### 6) Settlement amount mismatch — FX root-cause hypothesis
+### 6) Settlement amount mismatch — FX root cause
 ```bash
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
-  -d '{"tradeId":"T-500","reason":"Settlement amount mismatch detected"}' | jq
+  -d '{"tradeId":"T-500","reason":"Settlement amount mismatch"}' | jq
 ```
+The amounts differ by $4,125, exactly what converting EUR 1,250,000 at the
+counterparty's next-day EUR/USD rate gives. A MEDIUM case: Operations by
+email, `TradeEscalated`, and a ticket.
 
-### 7) Duplicate trade detection — risk exposure analysis
+### 7) Duplicate trade detection
 ```bash
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
-  -d '{"tradeId":"T-600","reason":"Possible duplicate trade execution"}' | jq
+  -d '{"tradeId":"T-600","reason":"Possible duplicate trade"}' | jq
 ```
 
-### 8) Regulatory deadline — compliance urgency
+### 8) Regulatory deadline at risk
 ```bash
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
   -d '{"tradeId":"T-700","reason":"Regulatory T+1 deadline at risk"}' | jq
 ```
+The trade must settle by 16:30 ET today under T+1, with 3.5 hours left. At
+risk, not missed: a HIGH Settlement case, not a regulatory breach.
 
-### 9) MCP — mcp-vertx Streamable HTTP (2026-07-28)
+### 9) Market surveillance alert
+```bash
+curl -s -X POST http://localhost:8080/trade/failures \
+  -H 'content-type: application/json' \
+  -d '{"tradeId":"T-400","reason":"Suspicious pattern"}' | jq
+```
+Two surveillance alerts: unusual volume, and a reversal of a trade booked 20
+hours earlier. Like a sanctions flag, the agent escalates it to Compliance and
+does not judge it.
+
+### 10) MCP — mcp-vertx Streamable HTTP (2026-07-28)
 
 ```bash
 # Discover server capabilities. Every request is stateless and carries
@@ -210,7 +236,7 @@ curl -s -X POST http://localhost:3001/mcp \
   -d '{"jsonrpc":"2.0","id":"call-1","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"curl","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}},"name":"case.raiseTicket","arguments":{"tradeId":"T-300","category":"ReferenceData","summary":"MCP test"}}}'
 ```
 
-### 10) A2A — send a trade failure from another agent
+### 11) A2A — send a trade failure from another agent
 
 ```bash
 # Discover the Agent Card (public, no headers needed)
@@ -401,11 +427,12 @@ the application and listed in `pipeline.yaml`:
 
 ```yaml
 agent:
-  stopHooks: [ticket-required]
+  stopHooks: [classification-required, ticket-required]
 ```
 
 | Alias | Rule | Needs tools |
 |---|---|---|
+| `classification-required` | A case can't finish until `case.classify` has succeeded. Without it, `ticket-required` has no severity to go by. | `case.classify` |
 | `ticket-required` | A case whose latest successful `case.classify` is MEDIUM, HIGH or CRITICAL can't finish until `case.raiseTicket` has succeeded. | `case.classify`, `case.raiseTicket` |
 
 Startup fails if a hook needs a tool the agent definition doesn't allow,
@@ -415,15 +442,39 @@ because the hook would then block until the turn limit.
 
 ## Scenario Data
 
-The trade IDs used in the examples above seed realistic reference data through
-`LookupTool` — sanctions screening results for the T-800 range, multi-leg swap
-structures for T-900, portfolio and netting positions for T-1000, and so on.
-That data is a **fixture**: it is what the tools return when queried.
+Each scenario trade is described in three places, which
+`ScenarioDataConsistencyTest` keeps in agreement:
 
-What the agent *does* with it is not scripted. Which tools it calls, in what
-order, how it classifies severity, and whether it escalates are all decided by
-the model at runtime, so **the same input will not produce identical output run
-to run**. Step counts and tool sequences vary.
+| File | Used by |
+|---|---|
+| `trades/reference-data.json` | `LookupTool` (`data.lookup`), keyed by exact trade ID. Any other ID returns `status: "not_found"`. |
+| `webroot/scenarios.json` | The Workflow UI, which posts a scenario's fields as the failure event, so the model sees them too |
+| `trades/T-*.xml` | The Workflow UI's "View Trade XML": the trade as the upstream system captured it |
+
+The test also checks that each counterparty's LEI has valid ISO 17442 check
+digits and matches the demo LEI registry, that dates fall on business days,
+and that T-900 carried the settlement instructions the demo SSI database
+shows as replaced. The counterparties are invented; the securities are real
+instruments.
+
+The data is a **fixture**: it is what the tools return when queried. What the
+agent *does* with it is decided by the model at runtime, so **the same input
+will not produce identical output run to run**. The skills define one intended
+outcome per scenario:
+
+| Trade | Signal in the data | Category | Severity | Team, channel | Event |
+|---|---|---|---|---|---|
+| T-300 | `counterparty.lei` = `MISSING`; $1.98M | ReferenceData | HIGH | ReferenceData, Symphony | `TradeEscalated` |
+| T-400 | `surveillance.status` = `ALERT_OPEN` | Compliance | HIGH | Compliance, Symphony | `ComplianceHold` |
+| T-500 | `AMOUNT_MISMATCH`; $4,125 discrepancy | Settlement | MEDIUM | Operations, email | `TradeEscalated` |
+| T-600 | related trade with `matchScore` 0.99; $1.87M | Duplicate | HIGH | TradingDesk, Symphony | `DuplicateSuspect` |
+| T-700 | `hoursRemaining` 3.5, unmatched | Settlement | HIGH | SeniorOperations, Symphony | `TradeEscalated` |
+| T-800 | `screening.status` = `FLAGGED` | Compliance | CRITICAL | Compliance, pagerduty | `ComplianceHold` |
+| T-900 | `FAILED`, linked legs and hedges blocked | Settlement | CRITICAL | SeniorOperations, pagerduty | `SettlementFailed` |
+| T-1000 | `previousRating` BBB-, now CCC+ | CreditRisk | CRITICAL | RiskManagement, pagerduty | `CreditReview` |
+
+Every one of them ends with a ticket. T-100 and T-200 never reach the agent:
+their reasons match deterministic handlers.
 
 ### A note on stubs
 
@@ -575,20 +626,21 @@ Then send the agent one of these failures:
 # Lapsed LEI registration
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
-  -d '{"tradeId":"T-200","reason":"LEI not found in registry"}' | jq
+  -d '{"tradeId":"T-300","reason":"LEI not found"}' | jq
 
 # Stale settlement instructions
 curl -s -X POST http://localhost:8080/trade/failures \
   -H 'content-type: application/json' \
-  -d '{"tradeId":"T-900","reason":"SSI mismatch on pay leg"}' | jq
+  -d '{"tradeId":"T-900","reason":"Linked trade cascade failure on swap leg"}' | jq
 ```
 
-- **T-200:** `data.lookup` reports the counterparty's LEI as `MISSING`. The
+- **T-300:** `data.lookup` reports the counterparty's LEI as `MISSING`. The
   registry says Acme Corp does have an LEI, but its registration has lapsed.
-- **T-900:** the trade, made on 2026-02-28, carries the BIC `GBAGDEFF`. The
-  SSI database shows that Global Bank AG's USD instructions were replaced on
-  2026-03-02, with a new correspondent and the full BIC `GBAGDEFFXXX`. The
-  trade was enriched with instructions that are now out of date.
+- **T-900:** the trade, made on 2026-02-27, carries the instructions it was
+  enriched with that day: beneficiary BIC `GBAGDEFF`, agent `CITIUS33XXX`.
+  The SSI database shows that Global Bank AG's USD instructions were replaced
+  on 2026-03-02, with a new correspondent and the full BIC `GBAGDEFFXXX`, so
+  the trade must be re-enriched and re-instructed.
 
 The model decides at run time, so the tools it picks can differ between
 runs. `.\scripts\shutdown.ps1` also stops the demo servers.
@@ -727,9 +779,10 @@ command format that mirrors MCP's `tools/call` request:
   "intent": "CALL_TOOL",
   "tool": "case.raiseTicket",
   "args": {
-    "tradeId": "T-200",
+    "tradeId": "T-300",
     "category": "ReferenceData",
-    "summary": "Counterparty LEI issue"
+    "severity": "HIGH",
+    "summary": "Counterparty LEI missing from static data"
   },
   "stop": false
 }
@@ -867,12 +920,18 @@ Coverage by module:
 - YAML config parsing and missing-resource handling
 - Handler behaviour (`LookupEnrichHandler`, `EscalateHandler`)
 - Tool invocation and schema metadata (`RaiseTicketTool`, `PublishEventTool`)
-- `LookupTool` — scenario-specific fixture data for all trade ID ranges (sanctions screening, multi-leg structures, credit/netting data)
+- `LookupTool` — each scenario's sections, `not_found` for any other trade
+  ID, and that the figures add up: the T-500 discrepancy is the FX rate
+  difference, and the T-1000 netting totals follow from the positions
+- `ScenarioDataConsistencyTest` — the reference data, the UI scenarios and the
+  trade XML describe the same trades; LEIs are valid and match the demo
+  registry; dates fall on business days; T-900 carried the replaced SSIs
 - `LlmClientFactory` — `openai` param validation, the agent definition's model
   taking precedence, and that `stub` is rejected
 - `BundledAgentConformanceTest` — every bundled `SKILL.md` passes the Agent
   Skills specification, the agent definition names only existing tools and
-  skills, and none of the domain rules were lost moving them out of Java
+  skills, the key domain rules are present, and every team, channel, event
+  and category a skill names is one the tool schemas accept
 - Smoke test, deterministic path (hermetic); agent path (live tier)
 - `RemoteMcpToolsTest` — remote tools against a real mcp-vertx server:
   listing with and without a `tools` filter, structured results, tool
@@ -882,6 +941,8 @@ Coverage by module:
 - `TicketRequiredStopHookTest` — the hook blocks a MEDIUM-or-higher case with
   no successful ticket, ignores failed calls, follows the latest
   classification, and the factory rejects unknown aliases and missing tools
+- `ClassificationRequiredStopHookTest` — the hook blocks a case with no
+  successful `case.classify`
 - `MainVerticleMcpServersTest` — the full pipeline starts with a reachable
   `mcpServers` entry and shows it in the pipeline UI (without its token),
   and fails to start when one is unreachable or a remote

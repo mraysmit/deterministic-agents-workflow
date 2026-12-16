@@ -5,8 +5,10 @@ description: Who to notify on which channel, which domain events to publish, and
 
 # Escalation routing
 
+After case.classify, in this order: notify, publish events, raise the ticket, finish.
+
 ### comms.notify
-Alert the team that owns the fix after classification. The category decides the team:
+Alert the team that owns the fix. The category decides the team:
 - `ReferenceData` → `ReferenceData` (LEI, ISIN, counterparty static data)
 - `Settlement`    → `Operations`; `SeniorOperations` at HIGH or CRITICAL
 - `Duplicate`     → `TradingDesk` (the booking must be confirmed or cancelled)
@@ -19,28 +21,37 @@ The severity decides the channel:
 - CRITICAL     → `pagerduty`
 Subject format: `<SEVERITY>: <brief issue> for trade <tradeId>`
 Body should include: trade ID, failure reason, classification category, and next steps.
-Always send a notification before or alongside raising a ticket.
+Notify before publishing events or raising the ticket.
 
 ### events.publish
-Emit a domain event so downstream systems can react autonomously.
-Use these event types based on the situation:
-- `TradeEscalated`    — general escalation for HIGH severity failures
-- `ComplianceHold`    — REQUIRED for any sanctions or AML issue (CRITICAL)
-- `CreditReview`      — REQUIRED when a counterparty credit event is detected
-- `RegulatoryBreach`  — REQUIRED when a regulatory reporting deadline is missed
-- `DuplicateSuspect`  — when a probable duplicate trade is detected
-- `SettlementFailed`  — when a settlement instruction has definitively failed
+Emit a domain event so downstream systems can react. Find the first row that matches
+the case and publish its event — exactly one per case:
+
+| Category | Case | Event |
+|---|---|---|
+| `Compliance` | settlement held for a sanctions or surveillance review | `ComplianceHold` |
+| `CreditRisk` | counterparty credit event | `CreditReview` |
+| `Regulatory` | regulatory deadline missed | `RegulatoryBreach` |
+| `Duplicate` | probable duplicate booking | `DuplicateSuspect` |
+| `Settlement` | `settlement.status` is `FAILED` | `SettlementFailed` |
+| `Settlement`, `ReferenceData` | any other case: escalated to a person by the ticket | `TradeEscalated` |
+
 Always include `tradeId` and a `reason` field in the event payload.
-Publish events BEFORE raising tickets so downstream systems are notified promptly.
-After a compliance or credit event, investigate no further: raise the ticket next.
+Publish events BEFORE raising the ticket so downstream systems are notified promptly.
 
 ### case.raiseTicket
-Create a support ticket when the failure requires manual human investigation.
+Create a support ticket so a person takes over the fix.
 Always raise a ticket for MEDIUM, HIGH, or CRITICAL severity. This is enforced: the
 case cannot finish until the ticket exists.
 For LOW severity, a ticket is optional — use judgment based on recurrence risk.
-- `category` must match the case.classify output.
+- `category` and `severity` must match the case.classify call.
 - `summary` should be one concise sentence (≤ 120 chars) describing the problem.
 - `detail` should include: what was found in lookup, classification reasoning,
   what has already been done (notifications, events published), and suggested next action.
+- A `Compliance` ticket's `detail` must also list the evidence for and against a true
+  match: match type and score, jurisdiction, sector, entity type, client history. Do
+  not conclude either way.
+- A `CreditRisk` ticket's `detail` must also list every position with its trade ID and
+  mark-to-market, name each position with a negative mark as one that reduces the net
+  exposure, and say that unwinding it would increase the exposure.
 Raising a ticket is a terminal action — do not continue investigation afterwards.

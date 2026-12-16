@@ -13,7 +13,9 @@ import java.util.Locale;
 /**
  * {@code registry.lei}: looks up a fictional Legal Entity Identifier
  * registry by LEI or by legal name. Served by {@link DemoMcpServers}. The
- * records are invented and their LEIs are not real.
+ * records are invented: their LEIs carry valid ISO 17442 check digits but
+ * identify no real entity. The counterparties match the pipeline's
+ * reference data ({@code trades/reference-data.json}).
  */
 public final class LeiRegistryTool implements Tool {
 
@@ -36,16 +38,24 @@ public final class LeiRegistryTool implements Tool {
   }
 
   static final List<LeiRecord> RECORDS = List.of(
-      new LeiRecord("529900HNOAA1KXQJUH35", "Acme Corp", "US", "ACTIVE", "LAPSED",
+      new LeiRecord("529900HNOAA1KXQJUH54", "Acme Corp", "US", "ACTIVE", "LAPSED",
           "2025-02-11", "2026-02-11",
           "Registration lapsed: annual renewal is overdue. The entity is still active, "
               + "so the LEI is valid as an identifier but fails regulatory reporting checks "
               + "until renewed."),
-      new LeiRecord("549300EXAMPLE99999", "Meridian Trading FZE", "AE", "ACTIVE", "ISSUED",
-          "2026-06-30", "2027-06-30", null),
-      new LeiRecord("529900GLOBALBANK001", "Global Bank AG", "DE", "ACTIVE", "ISSUED",
-          "2026-09-01", "2027-09-01", null),
-      new LeiRecord("529900STERLINGHART1", "Sterling & Hart Capital", "GB", "ACTIVE", "ISSUED",
+      new LeiRecord("213800NORTHGATE00008", "Northgate Capital LLP", "GB", "ACTIVE", "ISSUED",
+          "2025-11-04", "2026-11-04", null),
+      new LeiRecord("5493001BRIGHTWATER42", "Brightwater Asset Management", "US", "ACTIVE",
+          "ISSUED", "2025-08-19", "2026-08-19", null),
+      new LeiRecord("549300HALCYONPTNR074", "Halcyon Partners LP", "US", "ACTIVE", "ISSUED",
+          "2025-10-01", "2026-10-01", null),
+      new LeiRecord("549300WESTBROOKCAP46", "Westbrook Capital LLC", "US", "ACTIVE", "ISSUED",
+          "2025-12-15", "2026-12-15", null),
+      new LeiRecord("549300MERIDIANFZE026", "Meridian Trading FZE", "AE", "ACTIVE", "ISSUED",
+          "2025-06-30", "2026-06-30", null),
+      new LeiRecord("529900GLOBALBANK0008", "Global Bank AG", "DE", "ACTIVE", "ISSUED",
+          "2025-09-01", "2026-09-01", null),
+      new LeiRecord("529900STERLINGHAR034", "Sterling & Hart Capital", "GB", "ACTIVE", "ISSUED",
           "2026-03-02", "2027-03-02", null));
 
   @Override

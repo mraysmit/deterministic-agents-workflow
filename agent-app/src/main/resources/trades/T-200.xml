@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Upstream trade capture: Invalid Counterparty scenario -->
+<!-- Upstream trade capture: Invalid Counterparty scenario (handled deterministically) -->
 <trade xmlns="urn:mars:trade:1.0">
   <header>
     <tradeId>T-200</tradeId>
@@ -16,21 +16,22 @@
       <isin>US3456781234</isin>
       <currency>USD</currency>
     </instrument>
-    <quantity>1000</quantity>
+    <quantity>1000</quantity><!-- thousands of face value -->
     <price>98.75</price>
-    <notional>987500.00</notional>
+    <notional currency="USD">1000000.00</notional>
     <tradeDate>2026-03-03</tradeDate>
   </tradeDetails>
   <counterparty>
-    <!-- LEI does not match any known entity in the reference database -->
+    <!-- The LEI matches no known entity in the reference database -->
     <name>UNKNOWN_ENTITY_XYZ</name>
     <lei>INVALID000000000000</lei>
     <jurisdiction>UNKNOWN</jurisdiction>
   </counterparty>
   <settlement>
-    <csd>Euroclear</csd>
+    <placeOfSettlement>Euroclear</placeOfSettlement>
     <valueDate>2026-03-05</valueDate>
     <settlementAmount currency="USD">987500.00</settlementAmount>
+    <status>UNMATCHED</status>
   </settlement>
   <book>FI-CREDIT-2</book>
   <venue>XLON</venue>
