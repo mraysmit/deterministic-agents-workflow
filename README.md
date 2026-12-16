@@ -518,6 +518,34 @@ Once the pipeline is running, a failed call comes back to the model as an
 has gone away, and a request for input the agent can't give. Remote tools
 aren't re-served by this pipeline's own MCP server.
 
+#### Try it: the demo LEI registry
+
+`dev.mars.agent.demo.LeiRegistryMcpServer` is a separate MCP server with
+one tool, `registry.lei`, which looks up an invented LEI registry. The demo
+config `pipeline-lei-registry.yaml` is `pipeline.yaml` plus an `mcpServers`
+entry for that server. Its agent definition,
+`agents/trade-failure-triage-lei.md`, allows the tool. In two terminals:
+
+```powershell
+.\scripts\run-lei-registry.ps1                          # 127.0.0.1:3101/mcp
+.\scripts\run.ps1 -Config pipeline-lei-registry.yaml    # needs OPENAI_API_KEY
+```
+
+Then send the agent an LEI failure:
+
+```bash
+curl -s -X POST http://localhost:8080/trade/failures \
+  -H 'content-type: application/json' \
+  -d '{"tradeId":"T-200","reason":"LEI not found in registry"}' | jq
+```
+
+`data.lookup` reports the counterparty's LEI as `MISSING`. The registry
+says Acme Corp does have an LEI, but its registration has lapsed. A typical
+run calls `data.lookup` and then `registry.lei`, and uses what the registry
+returned to classify and route the failure. The model decides at run time,
+so the tools it picks can differ between runs. `.\scripts\shutdown.ps1` also
+stops the registry.
+
 ## A2A Server
 
 MCP lets a model call this application's *tools*. A2A lets another *agent*
