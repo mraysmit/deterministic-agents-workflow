@@ -294,8 +294,13 @@ externalised to `pipeline.yaml` and resolved at startup via factory classes.
 What the agent *is* is declared separately, in its agent definition and skills.
 
 For an animated version, open [docs/pipeline-flow.html](docs/pipeline-flow.html)
-in a browser. It steps a request through four paths: a known reason, an unknown
-reason handled by the agent, an A2A message and a direct MCP tool call.
+in a browser. It steps a request through five paths: a known reason, an unknown
+reason handled by the agent (with a remote MCP lookup), the hooks refusing a
+call and blocking an early finish, an A2A message and a direct MCP tool call.
+Its notes link to the real files behind them (pipeline.yaml, the agent
+definitions, the skills, the hooks, the eval script). The page carries copies
+of those files so it works when opened from disk; after changing one, run
+`.\scripts\embed-diagram-files.ps1`.
 
 ---
 
@@ -968,6 +973,8 @@ Coverage by module:
   Skills specification, the agent definition names only existing tools and
   skills, the key domain rules are present, and every team, channel, event
   and category a skill names is one the tool schemas accept
+- `PipelineDiagramFilesTest` — every file the diagram links to is embedded in
+  `docs/pipeline-flow.html`, and each copy matches the file
 - Smoke test, deterministic path (hermetic); agent path (live tier)
 - `RemoteMcpToolsTest` — remote tools against a real mcp-vertx server:
   listing with and without a `tools` filter, structured results, tool
