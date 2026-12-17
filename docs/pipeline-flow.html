@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade failure pipeline flow</title>
-<meta name="claude:search" content="An animated architecture diagram of a Vert.x trade-failure pipeline. A glowing packet travels between components as you play or step through four scenarios: a known failure handled by a fixed handler, an unknown failure handled by an LLM agent loop over tools, a request from another agent over A2A, and a direct MCP tool call. Each step is narrated beside the diagram, like an interactive system flow chart.">
+<meta name="claude:search" content="An animated architecture diagram of a Vert.x trade-failure pipeline. A glowing packet travels between components as you play or step through five scenarios: a known failure handled by a fixed handler, an unknown failure handled by an LLM agent loop that calls local tools and a remote MCP server, the pre-tool and stop hooks that refuse calls and block an early finish, a request from another agent over A2A, and a direct MCP tool call. Each step is narrated beside the diagram, like an interactive system flow chart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -63,7 +63,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:an
 <body>
 <header class="band"><div class="wrap">
 <h1>How a trade failure moves through the pipeline</h1>
-<p>Known reasons go to a fixed handler and never reach a model. Unknown ones go to an LLM agent that calls tools turn by turn until it answers in text. Pick a path and play it.</p>
+<p>Known reasons go to a fixed handler and never reach a model. Unknown ones go to an LLM agent that calls tools turn by turn, local and remote, while hooks hold it to the rules. Pick a path and play it.</p>
 </div></header>
 
 <main class="band"><div class="wrap">
@@ -78,9 +78,9 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:an
 <div class="grid">
   <figure>
     <div class="scroll">
-      <svg id="dg" viewBox="0 0 1000 520" role="img" aria-label="Diagram: HTTP, A2A and MCP entry points on the left; the processor routes known failures to fixed handlers and unknown ones to the agent runner, which loops with the LLM and calls tools; handlers and tools publish to the event sink."></svg>
+      <svg id="dg" viewBox="0 0 1000 660" role="img" aria-label="Diagram: HTTP, A2A and MCP entry points on the left. The processor routes known failures to fixed handlers and unknown ones to the agent runner, which loops with the LLM. Every tool call and every request to finish passes a box of checks and hooks; calls then go to the local tools or, through mcp-client, to remote MCP servers. Handlers and tools publish to the event sink."></svg>
     </div>
-    <figcaption>Boxes are the app's verticals and services. Dashed lines are fire-and-forget events on <code>events.out</code>; solid lines are request and reply.</figcaption>
+    <figcaption>Boxes are the app's verticles and services. Dashed lines are fire-and-forget events on <code>events.out</code>; solid lines are request and reply. Every agent tool call, and the agent's request to finish, passes the checks-and-hooks box.</figcaption>
   </figure>
   <aside>
     <h2 id="sname"></h2>
@@ -92,79 +92,107 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:an
 </div></main>
 
 <section class="band" style="padding-top:0"><div class="wrap legend">
-  <div><b>Configured, not coded</b>Addresses, handlers, tools, the LLM, and the MCP and A2A servers are wired from <code>pipeline.yaml</code>.</div>
-  <div><b>The agent is a Markdown file</b><code>agents/trade-failure-triage.md</code> sets the prompt, model, tool allow-list, turn limit and preloaded skills.</div>
-  <div><b>One set of tools, three callers</b>The agent, MCP clients and the event sink all see the same five tools, each checked against its JSON schema.</div>
+  <div><b>Configured, not coded</b>Addresses, handlers, tools, hooks, the LLM, the remote MCP servers, and this app's own MCP and A2A servers are wired from <code>pipeline.yaml</code>.</div>
+  <div><b>The agent is a Markdown file</b><code>agents/trade-failure-triage.md</code> sets the prompt, model, tool allow-list, turn limit and preloaded skills. The skills are <code>SKILL.md</code> folders: investigation, classification and routing.</div>
+  <div><b>Hooks hold the model to the rules</b>A pre-tool hook refuses a call before the tool runs; a stop hook refuses to let the case finish. Either way the reason goes back to the model, which tries again.</div>
+  <div><b>Measured, not assumed</b><code>scripts/eval-scenarios.ps1</code> runs the nine agent scenarios against the live model and scores every run against <code>trades/expected-outcomes.json</code>.</div>
 </div></section>
 
 <script>
 {
 const N={
-  http:{x:110,y:170,t:'HTTP API',s:'POST /trade/failures'},
-  a2a:{x:110,y:310,t:'A2A server',s:'message:send · :3002'},
-  mcpc:{x:110,y:470,t:'MCP client',s:'e.g. mcp-client module'},
-  proc:{x:350,y:240,t:'Processor',s:'trade.failures'},
-  handler:{x:600,y:100,t:'Failure handlers',s:'lookup-enrich · escalate'},
-  runner:{x:600,y:270,t:'Agent runner',s:'agent.required'},
-  llm:{x:870,y:270,t:'LLM',s:'OpenAI · gpt-4o'},
-  defn:{x:870,y:100,t:'Definition + skills',s:'triage.md · 3 skills'},
-  mcps:{x:350,y:470,t:'MCP server',s:'mcp-vertx · :3001'},
-  tools:{x:600,y:470,t:'Agent tools',s:'5 tools, schema-checked'},
-  sink:{x:870,y:470,t:'Event sink',s:'events.out'}
+  http:{x:110,y:150,t:'HTTP API + UI',s:'POST /trade/failures'},
+  a2a:{x:110,y:300,t:'A2A server',s:'message:send · :3002'},
+  mcpc:{x:110,y:590,t:'MCP client',s:'any external caller'},
+  proc:{x:350,y:225,t:'Processor',s:'trade.failures'},
+  handler:{x:600,y:90,t:'Failure handlers',s:'lookup-enrich · escalate'},
+  runner:{x:600,y:260,t:'Agent runner',s:'agent.required'},
+  defn:{x:870,y:90,t:'Definition + skills',s:'triage.md · 3 skills'},
+  llm:{x:870,y:260,t:'LLM',s:'OpenAI · gpt-4o'},
+  gate:{x:600,y:425,t:'Checks + hooks',s:'schema · pre-tool · stop'},
+  remote:{x:870,y:425,t:'Remote MCP',s:'LEI :3101 · SSI :3102'},
+  mcps:{x:350,y:590,t:'MCP server',s:'mcp-vertx · :3001'},
+  tools:{x:600,y:590,t:'Local tools',s:'5 tools · reference data'},
+  sink:{x:870,y:590,t:'Event sink',s:'events.out'}
 };
 const E={
-  http_proc:[[200,170],[230,170],[230,225],[260,225]],
-  a2a_proc:[[200,310],[230,310],[230,255],[260,255]],
-  proc_handler:[[440,225],[470,225],[470,100],[510,100]],
-  proc_runner:[[440,255],[470,255],[470,270],[510,270]],
-  runner_llm:[[690,258],[780,258]],
-  llm_runner:[[780,282],[690,282]],
-  defn_llm:[[870,133],[870,237]],
-  runner_tools:[[588,303],[588,437]],
-  tools_runner:[[612,437],[612,303]],
-  tools_sink:[[690,470],[780,470]],
-  handler_sink:[[600,67],[600,22],[984,22],[984,470],[960,470]],
-  mcpc_mcps:[[200,470],[260,470]],
-  mcps_tools:[[440,470],[510,470]]
+  http_proc:[[200,150],[230,150],[230,210],[260,210]],
+  a2a_proc:[[200,300],[230,300],[230,240],[260,240]],
+  proc_handler:[[440,210],[470,210],[470,90],[510,90]],
+  proc_runner:[[440,240],[470,240],[470,260],[510,260]],
+  runner_llm:[[690,248],[780,248]],
+  llm_runner:[[780,272],[690,272]],
+  defn_llm:[[870,123],[870,227]],
+  runner_gate:[[588,293],[588,392]],
+  gate_runner:[[612,392],[612,293]],
+  gate_tools:[[588,458],[588,557]],
+  tools_gate:[[612,557],[612,458]],
+  gate_remote:[[690,413],[780,413]],
+  remote_gate:[[780,437],[690,437]],
+  tools_sink:[[690,590],[780,590]],
+  handler_sink:[[600,57],[600,20],[984,20],[984,590],[960,590]],
+  mcpc_mcps:[[200,590],[260,590]],
+  mcps_tools:[[440,590],[510,590]]
 };
 const DASH=['tools_sink','handler_sink'];
 const L=[
-  ['known reason',478,165,'start'],['unknown',446,292,'start'],
-  ['prompt',735,250,'middle'],['command',735,300,'middle'],
-  ['system prompt',878,190,'start'],['call',580,375,'end'],['result',620,375,'start'],
-  ['publish',735,462,'middle'],['publish',792,15,'middle'],
-  ['tools/call',230,460,'middle'],['invoke',475,462,'middle']
+  ['known reason',478,150,'start'],['unknown',446,290,'start'],
+  ['prompt',735,240,'middle'],['command',735,290,'middle'],
+  ['system prompt',878,175,'start'],
+  ['call',580,345,'end'],['result',620,345,'start'],
+  ['run',580,510,'end'],['result',620,510,'start'],
+  ['mcp-client',735,405,'middle'],['tools/call',735,455,'middle'],
+  ['publish',735,582,'middle'],['publish',792,13,'middle'],
+  ['tools/call',230,580,'middle'],['invoke',475,582,'middle']
 ];
+/* A tool turn: the model's command comes down to the runner, passes the checks and hooks, runs, and the result comes back. */
+const TURN=['runner_llm','llm_runner','runner_gate'];
+const LOCAL=[...TURN,'gate_tools','tools_gate','gate_runner'];
+const PUBLISH=[...TURN,'gate_tools','tools_sink','-tools_sink','tools_gate','gate_runner'];
+const REMOTE=[...TURN,'gate_remote','remote_gate','gate_runner'];
+const STOP=[...TURN,'gate_runner'];
 const S={
   known:{name:'Known reason',case:'T-100 · Missing ISIN',note:'Deterministic: the same input always takes the same path.',steps:[
     {p:['http_proc'],on:['http','proc'],tag:'{"tradeId":"T-100", …}',t:'The <b>HTTP API</b> keeps only allow-listed fields, checks <code>tradeId</code> and <code>reason</code> are present, and puts the event on <code>trade.failures</code>.'},
     {p:['proc_handler'],on:['handler'],tag:'Missing ISIN',t:'The <b>processor</b> finds a handler for this reason in pipeline.yaml: <code>lookup-enrich</code> for the ISIN. No model is consulted.'},
-    {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'repaired',t:'<b>LookupEnrichHandler</b> fills in the ISIN and publishes the repaired trade to <code>events.out</code>.'},
+    {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'TradeRepaired',t:'<b>LookupEnrichHandler</b> fills in the ISIN and publishes <code>TradeRepaired</code> to <code>events.out</code>.'},
     {p:['-proc_handler','-http_proc'],on:['http'],tag:'200 · resolved',t:'The handler\'s result goes back through the processor as the HTTP reply.'}
   ]},
-  agent:{name:'Unknown reason → agent',case:'T-800 · OFAC screening flag on counterparty',note:'A sample run: the model picks the actual tools and order.',steps:[
-    {p:['http_proc'],on:['http','proc'],tag:'{"tradeId":"T-800", …}',t:'The event arrives on <code>trade.failures</code> like any other.'},
+  agent:{name:'Unknown reason → agent',case:'T-300 · LEI not found · Acme Corp, $2M US Treasury',note:'A sample run with pipeline-demo-mcp.yaml, which adds the remote LEI and SSI servers. The model picks the tools and their order; the skills and hooks keep the outcome fixed: ReferenceData / HIGH, Symphony, TradeEscalated, a ticket.',steps:[
+    {p:['http_proc'],on:['http','proc'],tag:'{"tradeId":"T-300", …}',t:'The UI posts the <i>LEI not found</i> scenario. The event arrives on <code>trade.failures</code> like any other.'},
     {p:['proc_runner'],on:['runner'],tag:'agent.required',t:'No handler matches this reason, so the processor hands the case to the <b>agent runner</b> with a 60-second budget.'},
-    {p:['runner_llm'],on:['llm','defn'],tag:'turn 1',t:'The runner builds the prompt: the definition\'s body and its three preloaded skills as the system prompt; the case and turns so far as the user message. It offers the five allowed tools.'},
-    {p:['llm_runner'],on:['runner'],tag:'CALL_TOOL data.lookup',t:'The model calls <code>data.lookup</code>. The runner checks the tool is on the allow-list and the arguments match its schema. Bad arguments go back to the model as an error to fix.'},
-    {p:['runner_tools','tools_runner'],on:['tools'],tag:'counterparty record',t:'<b>LookupTool</b> returns the counterparty record, which joins the turn history.'},
-    {p:['runner_llm','llm_runner'],on:['llm'],tag:'CALL_TOOL case.classify',t:'Turn 2: with the record in view, the model classifies the failure.'},
-    {p:['runner_tools','tools_sink','-tools_sink','tools_runner'],on:['tools','sink'],tag:'classified',t:'<b>ClassifyTool</b> publishes a classification event to <code>events.out</code> and returns category and severity.'},
-    {p:['runner_llm','llm_runner'],on:['llm'],tag:'CALL_TOOL case.raiseTicket',t:'Turn 3: the model raises a ticket for the team that owns the problem.'},
-    {p:['runner_tools','tools_sink','-tools_sink','tools_runner'],on:['tools','sink'],tag:'ticket raised',t:'<b>RaiseTicketTool</b> publishes the ticket event and returns its id.'},
-    {p:['runner_llm','llm_runner'],on:['runner'],tag:'FINISH · plain text',t:'Turn 4: the model answers in text instead of calling a tool. That ends the loop and the text becomes the summary. Reaching 10 turns first fails the case.'},
-    {p:['-proc_runner','-http_proc'],on:['http'],tag:'{"status":"ok", …}',t:'The result goes back through the processor as the HTTP reply. Status is <code>ok</code> because a tool was called; otherwise it would be <code>no_action</code>.'}
+    {p:['runner_llm'],on:['llm','defn'],tag:'turn 1',t:'The runner builds the prompt: the definition\'s body and its three preloaded skills as the system prompt; the case and turns so far as the user message. It offers the seven tools on the allow-list: five local, two remote.'},
+    {p:['llm_runner','runner_gate','gate_tools','tools_gate','gate_runner'],on:['gate','tools'],tag:'data.lookup · LEI MISSING',t:'The model calls <code>data.lookup</code>. The runner checks the allow-list, the JSON schema and the pre-tool hooks, then <b>LookupTool</b> reads the trade\'s record from <code>trades/reference-data.json</code>: the counterparty\'s LEI is MISSING and the trade is UNMATCHED.'},
+    {p:REMOTE,on:['llm','gate','remote'],tag:'registry.lei',t:'Turn 2: the definition says to check the registry when the LEI is MISSING. <code>registry.lei</code> is a remote tool: the <b>mcp-client</b> module sends <code>tools/call</code> to the LEI registry on :3101, which returns Acme\'s LEI.'},
+    {p:TURN,on:['llm','gate'],tag:'case.classify · ReferenceData / HIGH',t:'Turn 3: the model classifies. The pre-tool hook <code>classification-follows-data</code> checks the severity against the data: the exposure is $1,982,500, so anything below HIGH would be refused. HIGH passes.'},
+    {p:['gate_tools','tools_sink','-tools_sink','tools_gate','gate_runner'],on:['tools','sink'],tag:'FailureClassified',t:'<b>ClassifyTool</b> publishes <code>FailureClassified</code> to <code>events.out</code> and returns the classification.'},
+    {p:PUBLISH,on:['llm','gate','tools','sink'],tag:'comms.notify · Symphony',t:'Turn 4: the routing skill sends a ReferenceData case to the ReferenceData team, and HIGH goes on Symphony. <b>NotifyTool</b> publishes <code>NotificationSent</code>.'},
+    {p:PUBLISH,on:['llm','gate','tools','sink'],tag:'events.publish · TradeEscalated',t:'Turn 5: exactly one domain event per case. For this case it is <code>TradeEscalated</code>.'},
+    {p:PUBLISH,on:['llm','gate','tools','sink'],tag:'case.raiseTicket',t:'Turn 6: every case gets a ticket. <code>ticket-matches-classification</code> refuses a ticket whose category or severity differs from the classification. <b>RaiseTicketTool</b> publishes <code>TicketCreated</code>.'},
+    {p:STOP,on:['runner','gate'],tag:'FINISH · stop hooks pass',t:'Turn 7: the model answers in text. Before the loop ends, the stop hooks read the trail: <code>classification-required</code> and <code>ticket-required</code> both find what they need, so the text becomes the summary. Reaching 10 turns first fails the case.'},
+    {p:['-proc_runner','-http_proc'],on:['http'],tag:'{"status":"ok", …}',t:'The result goes back through the processor as the HTTP reply, with every tool call in its trail.'}
+  ]},
+  hooks:{name:'Hooks at work',case:'T-700 · T+1 deadline at risk · Westbrook Capital, $6.0M',note:'What the hooks do when the model slips. Refusals like step 3 happened in live evaluation runs, and the model corrected each one; the blocked finish in step 6 is shown for illustration.',steps:[
+    {p:['http_proc','proc_runner'],on:['http','proc','runner'],tag:'{"tradeId":"T-700", …}',t:'No handler matches <i>Regulatory T+1 deadline at risk</i>, so the case goes to the agent runner.'},
+    {p:['runner_llm','llm_runner','runner_gate','gate_tools','tools_gate','gate_runner'],on:['llm','gate','tools'],tag:'data.lookup',t:'The record: not affirmed by the counterparty, $6,032,700 at DTCC, SEC Rule 15c6-1, cut-off 16:30 ET, <code>hoursRemaining</code> 3.5.'},
+    {p:STOP,on:['llm','gate'],tag:'Refused: Regulatory',t:'The model calls <code>case.classify</code> with category Regulatory. <code>classification-follows-data</code> refuses it: Regulatory is for a missed deadline, and 3.5 hours remain. <b>ClassifyTool never runs</b> and nothing is published; the reason goes back to the model as the call\'s error.'},
+    {p:PUBLISH,on:['llm','gate','tools','sink'],tag:'Settlement / HIGH',t:'The model classifies again: Settlement / HIGH. The hook allows it, and ClassifyTool publishes <code>FailureClassified</code>.'},
+    {p:PUBLISH,on:['llm','gate','tools','sink'],tag:'notify · TradeEscalated',t:'It notifies SeniorOperations on Symphony and publishes <code>TradeEscalated</code>: two turns, shown as one.'},
+    {p:STOP,on:['llm','gate','runner'],tag:'FINISH blocked',t:'Suppose the model now answers in text without a ticket. <code>ticket-required</code> blocks the stop: it tells the model a classified case needs a ticket, and the loop carries on.'},
+    {p:PUBLISH,on:['llm','gate','tools','sink'],tag:'case.raiseTicket · Settlement / HIGH',t:'The model raises the ticket. <code>ticket-matches-classification</code> checks it carries the same category and severity as the classification, then <b>RaiseTicketTool</b> publishes <code>TicketCreated</code>.'},
+    {p:STOP,on:['runner','gate'],tag:'FINISH',t:'Both stop hooks pass now, and the model\'s text becomes the summary.'},
+    {p:['-proc_runner','-http_proc'],on:['http'],tag:'{"status":"ok", …}',t:'The reply\'s trail keeps the refused call too, so a reviewer can see what the hook stopped.'}
   ]},
   a2a:{name:'Another agent (A2A)',case:'T-200 · Invalid Counterparty',note:'Same routing as HTTP: only the front door differs.',steps:[
     {p:['a2a_proc'],on:['a2a','proc'],tag:'one JSON data part',t:'Another agent sends <code>message:send</code> with the trade as one JSON data part. The A2A adapter puts it on <code>trade.failures</code>, so the same allow-list and routing apply.'},
     {p:['proc_handler'],on:['handler'],tag:'Invalid Counterparty',t:'This reason has a handler in pipeline.yaml: <code>escalate</code>.'},
-    {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'escalated',t:'<b>EscalateHandler</b> publishes an escalation event to <code>events.out</code>.'},
+    {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'TradeEscalated',t:'<b>EscalateHandler</b> publishes <code>TradeEscalated</code> to <code>events.out</code>.'},
     {p:['-proc_handler','-a2a_proc'],on:['a2a'],tag:'task · result artifact',t:'The reply becomes a completed A2A task whose <code>result</code> artifact holds the pipeline\'s JSON reply.'}
   ]},
-  mcp:{name:'Direct tool call (MCP)',case:'tools/call data.lookup',note:'Skips the processor and the model entirely.',steps:[
-    {p:['mcpc_mcps'],on:['mcpc','mcps'],tag:'tools/call',t:'An MCP client sends <code>tools/call</code> over stateless Streamable HTTP with <code>Mcp-Method</code> and <code>Mcp-Name</code> headers. This repo\'s <b>mcp-client</b> module speaks this protocol too: the agent uses it to call tools on the remote servers listed under <code>mcpServers</code>.'},
-    {p:['mcps_tools'],on:['mcps','tools'],tag:'data.lookup',t:'The <b>MCP server</b> checks the arguments against the tool\'s input schema and invokes the same LookupTool the agent uses.'},
-    {p:['-mcps_tools','-mcpc_mcps'],on:['mcpc'],tag:'result content',t:'The result comes back as MCP content. A tool that fails comes back as a result marked <code>isError</code>, not a protocol error.'}
+  mcp:{name:'Direct tool call (MCP)',case:'tools/call data.lookup',note:'Skips the processor, the model and the hooks.',steps:[
+    {p:['mcpc_mcps'],on:['mcpc','mcps'],tag:'tools/call',t:'An MCP client sends <code>tools/call</code> over stateless Streamable HTTP with <code>Mcp-Method</code> and <code>Mcp-Name</code> headers.'},
+    {p:['mcps_tools'],on:['mcps','tools'],tag:'data.lookup',t:'The <b>MCP server</b> checks the arguments against the tool\'s input schema and invokes the same LookupTool the agent uses. It serves only the five local tools: the remote ones are not re-served.'},
+    {p:['-mcps_tools','-mcpc_mcps'],on:['mcpc'],tag:'result content',t:'The result comes back as MCP content. A tool that fails comes back as a result marked <code>isError</code>, not a protocol error. The agent\'s own <b>mcp-client</b> speaks this same protocol to the remote servers.'}
   ]}
 };
 
@@ -193,7 +221,7 @@ function move(pts,done){
   for(let k=1;k<pts.length;k++){const d=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);seg.push(d);tot+=d}
   const at=dist=>{for(let k=0;k<seg.length;k++){if(dist<=seg[k]||k===seg.length-1){const f=seg[k]?Math.min(1,dist/seg[k]):1;return[pts[k][0]+(pts[k+1][0]-pts[k][0])*f,pts[k][1]+(pts[k+1][1]-pts[k][1])*f]}dist-=seg[k]}return pts[pts.length-1]};
   if(still){const e=pts[pts.length-1];place(e[0],e[1]);done();return}
-  const dur=Math.max(700,tot/0.3);let t0=0;
+  const dur=Math.max(700,tot/0.35);let t0=0;
   const f=t=>{if(!t0)t0=t;const r=Math.min(1,(t-t0)/dur),q=r<.5?2*r*r:1-((-2*r+2)**2)/2;const [x,y]=at(q*tot);place(x,y);if(r<1)raf=requestAnimationFrame(f);else done()};
   raf=requestAnimationFrame(f);
 }
