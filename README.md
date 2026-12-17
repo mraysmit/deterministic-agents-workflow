@@ -297,7 +297,8 @@ For an animated version, open [docs/pipeline-flow.html](docs/pipeline-flow.html)
 in a browser. It steps a request through five paths: a known reason, an unknown
 reason handled by the agent (with a remote MCP lookup), the hooks refusing a
 call and blocking an early finish, an A2A message and a direct MCP tool call.
-Its notes link to the real files behind them (pipeline.yaml, the agent
+Click any box for what it does, where it is configured and its code; the notes
+under the diagram link to the real files behind them (pipeline.yaml, the agent
 definitions, the skills, the hooks, the eval script). The page carries copies
 of those files so it works when opened from disk; after changing one, run
 `.\scripts\embed-diagram-files.ps1`.
