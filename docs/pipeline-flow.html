@@ -55,8 +55,10 @@ ol li.on{background:var(--soft);color:var(--ink)}
 ol li.on::before{color:var(--acc)}
 ol li.done{color:var(--ink)}
 code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}
-.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 28px;margin-top:8px}
-.legend div{font-size:15px}
+.left{display:grid;gap:20px}
+.legend{display:grid;grid-template-columns:minmax(0,1fr);gap:0;background:var(--panel);border-radius:8px;padding:6px 18px}
+.legend div{font-size:15px;padding:12px 0}
+.legend div+div{border-top:1px solid var(--line)}
 .legend b{display:block;font-size:16px}
 </style>
 </head>
@@ -76,12 +78,20 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:an
   </div>
 </div>
 <div class="grid">
+  <div class="left">
   <figure>
     <div class="scroll">
       <svg id="dg" viewBox="0 0 1000 660" role="img" aria-label="Diagram: HTTP, A2A and MCP entry points on the left. The processor routes known failures to fixed handlers and unknown ones to the agent runner, which loops with the LLM. Every tool call and every request to finish passes a box of checks and hooks; calls then go to the local tools or, through mcp-client, to remote MCP servers. Handlers and tools publish to the event sink."></svg>
     </div>
     <figcaption>Boxes are the app's verticles and services. Dashed lines are fire-and-forget events on <code>events.out</code>; solid lines are request and reply. Every agent tool call, and the agent's request to finish, passes the checks-and-hooks box.</figcaption>
   </figure>
+  <div class="legend">
+    <div><b>Configured, not coded</b>Addresses, handlers, tools, hooks, the LLM, the remote MCP servers, and this app's own MCP and A2A servers are wired from <code>pipeline.yaml</code>.</div>
+    <div><b>The agent is a Markdown file</b><code>agents/trade-failure-triage.md</code> sets the prompt, model, tool allow-list, turn limit and preloaded skills. The skills are <code>SKILL.md</code> folders: investigation, classification and routing.</div>
+    <div><b>Hooks hold the model to the rules</b>A pre-tool hook refuses a call before the tool runs; a stop hook refuses to let the case finish. Either way the reason goes back to the model, which tries again.</div>
+    <div><b>Measured, not assumed</b><code>scripts/eval-scenarios.ps1</code> runs the nine agent scenarios against the live model and scores every run against <code>trades/expected-outcomes.json</code>.</div>
+  </div>
+  </div>
   <aside>
     <h2 id="sname"></h2>
     <p class="case" id="scase"></p>
@@ -90,13 +100,6 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:an
   </aside>
 </div>
 </div></main>
-
-<section class="band" style="padding-top:0"><div class="wrap legend">
-  <div><b>Configured, not coded</b>Addresses, handlers, tools, hooks, the LLM, the remote MCP servers, and this app's own MCP and A2A servers are wired from <code>pipeline.yaml</code>.</div>
-  <div><b>The agent is a Markdown file</b><code>agents/trade-failure-triage.md</code> sets the prompt, model, tool allow-list, turn limit and preloaded skills. The skills are <code>SKILL.md</code> folders: investigation, classification and routing.</div>
-  <div><b>Hooks hold the model to the rules</b>A pre-tool hook refuses a call before the tool runs; a stop hook refuses to let the case finish. Either way the reason goes back to the model, which tries again.</div>
-  <div><b>Measured, not assumed</b><code>scripts/eval-scenarios.ps1</code> runs the nine agent scenarios against the live model and scores every run against <code>trades/expected-outcomes.json</code>.</div>
-</div></section>
 
 <script>
 {
