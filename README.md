@@ -294,9 +294,11 @@ externalised to `pipeline.yaml` and resolved at startup via factory classes.
 What the agent *is* is declared separately, in its agent definition and skills.
 
 For an animated version, open [docs/pipeline-flow.html](docs/pipeline-flow.html)
-in a browser. It steps a request through five paths: a known reason, an unknown
-reason handled by the agent (with a remote MCP lookup), the hooks refusing a
-call and blocking an early finish, an A2A message and a direct MCP tool call.
+in a browser. It steps a request through five paths. Three are deterministic: a
+known reason, an A2A message and a direct MCP tool call. Two are
+non-deterministic: an unknown reason handled by the agent (with a remote MCP
+lookup), and the deterministic hooks refusing a call and blocking an early
+finish.
 Click any box for what it does, where it is configured and its code; the notes
 left of the diagram link to the real files behind them (pipeline.yaml, the agent
 definitions, the skills, the hooks, the eval script). The page carries copies

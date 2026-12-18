@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trade failure pipeline flow</title>
-<meta name="claude:search" content="An animated architecture diagram of a Vert.x trade-failure pipeline. A glowing packet travels between components as you play or step through five scenarios: a known failure handled by a fixed handler, an unknown failure handled by an LLM agent loop that calls local tools and a remote MCP server, the pre-tool and stop hooks that refuse calls and block an early finish, a request from another agent over A2A, and a direct MCP tool call. Each step is narrated beside the diagram, like an interactive system flow chart.">
+<title>Trade failure pipeline: deterministic and non-deterministic paths</title>
+<meta name="claude:search" content="An animated architecture diagram of a Vert.x trade-failure pipeline with a deterministic path and a non-deterministic one. A glowing packet travels between components as you play or step through five scenarios: a known failure handled deterministically by a fixed handler, an unknown failure handled non-deterministically by an LLM agent loop that calls local tools and a remote MCP server, the deterministic pre-tool and stop hooks that refuse calls and block an early finish, a request from another agent over A2A, and a direct MCP tool call. Each step is narrated beside the diagram, like an interactive system flow chart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -48,6 +48,11 @@ figcaption{font-size:14px;color:var(--mut);padding:8px 6px 2px}
 #pk text{font-size:14px;font-weight:700;fill:var(--acc);paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
 aside{background:var(--panel);border-radius:8px;padding:18px 18px 8px}
 aside h2{font-size:20px;line-height:1.2;margin:0 0 2px}
+.kind{margin:0 0 2px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.tg{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tg>span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-right:2px}
+.tabs{column-gap:18px}
+.el.z{font-weight:700;fill:var(--acc)}
 .case{margin:0 0 4px;font-weight:500}
 .note{margin:0 0 12px;font-size:13px;color:var(--mut)}
 ol{margin:0;padding:0;list-style:none;counter-reset:s}
@@ -86,8 +91,8 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
 </head>
 <body>
 <header class="band"><div class="wrap">
-<h1>How a trade failure moves through the pipeline</h1>
-<p>Known reasons go to a fixed handler and never reach a model. Unknown ones go to an LLM agent that calls tools turn by turn, local and remote, while hooks hold it to the rules. Pick a path and play it.</p>
+<h1>Deterministic and non-deterministic paths through the pipeline</h1>
+<p>A known failure takes the <b>deterministic</b> path: a fixed handler, no model, and the same result every time. An unknown one takes the <b>non-deterministic</b> path: an LLM agent calls tools turn by turn, local and remote, and its choices can differ from run to run. Deterministic hooks hold it to the rules. Pick a path and play it.</p>
 </div></header>
 
 <main class="band"><div class="wrap">
@@ -104,19 +109,20 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
     <div class="scroll">
       <svg id="dg" viewBox="0 0 1000 660" role="img" aria-label="Diagram: HTTP, A2A and MCP entry points on the left. The processor routes known failures to fixed handlers and unknown ones to the agent runner, which loops with the LLM. Every tool call and every request to finish passes a box of checks and hooks; calls then go to the local tools or, through mcp-client, to remote MCP servers. Handlers and tools publish to the event sink."></svg>
     </div>
-    <figcaption><b>Click any box</b> for what it does, where it is configured, and its code. Boxes are the app's verticles and services. Dashed lines are fire-and-forget events on <code>events.out</code>; solid lines are request and reply. Every agent tool call, and the agent's request to finish, passes the checks-and-hooks box.</figcaption>
+    <figcaption><b>Click any box</b> for what it does, where it is configured, and its code. Boxes are the app's verticles and services. Dashed lines are fire-and-forget events on <code>events.out</code>; solid lines are request and reply. The handler path is deterministic; the loop between the agent runner and the LLM is non-deterministic. Every call that loop makes, and its request to finish, passes the deterministic checks-and-hooks box.</figcaption>
   </figure>
   <div class="legend">
     <div><b>Configured, not coded</b>Addresses, handlers, tools, hooks, the LLM, the remote MCP servers, and this app's own MCP and A2A servers are wired from <code>pipeline.yaml</code>.
       <p class="files"><button type="button" data-f="agent-app/src/main/resources/pipeline.yaml">pipeline.yaml</button><button type="button" data-f="agent-app/src/main/resources/pipeline-demo-mcp.yaml">pipeline-demo-mcp.yaml</button></p></div>
     <div><b>The agent is a Markdown file</b><code>agents/trade-failure-triage.md</code> sets the prompt, model, tool allow-list, turn limit and preloaded skills. The skills are <code>SKILL.md</code> folders: investigation, classification and routing.
       <p class="files"><button type="button" data-f="agent-app/src/main/resources/agents/trade-failure-triage.md">trade-failure-triage.md</button><button type="button" data-f="agent-app/src/main/resources/agents/trade-failure-triage-demo-mcp.md">trade-failure-triage-demo-mcp.md</button><button type="button" data-f="agent-app/src/main/resources/skills/trade-failure-investigation/SKILL.md">investigation SKILL.md</button><button type="button" data-f="agent-app/src/main/resources/skills/failure-classification/SKILL.md">classification SKILL.md</button><button type="button" data-f="agent-app/src/main/resources/skills/escalation-routing/SKILL.md">routing SKILL.md</button></p></div>
-    <div><b>Hooks hold the model to the rules</b>A pre-tool hook refuses a call before the tool runs; a stop hook refuses to let the case finish. Either way the reason goes back to the model, which tries again.
+    <div><b>Deterministic hooks on a non-deterministic model</b>The model decides; plain code checks. A pre-tool hook refuses a call before the tool runs; a stop hook refuses to let the case finish. Either way the reason goes back to the model, which tries again.
       <p class="files"><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/ClassificationFollowsDataHook.java">ClassificationFollowsDataHook</button><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/TicketMatchesClassificationHook.java">TicketMatchesClassificationHook</button><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/ClassificationRequiredStopHook.java">ClassificationRequiredStopHook</button><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/TicketRequiredStopHook.java">TicketRequiredStopHook</button></p></div>
-    <div><b>Measured, not assumed</b><code>scripts/eval-scenarios.ps1</code> runs the nine agent scenarios against the live model and scores every run against <code>trades/expected-outcomes.json</code>.
+    <div><b>Measured, not assumed</b>A non-deterministic agent cannot be proved right by one run. <code>scripts/eval-scenarios.ps1</code> runs the nine agent scenarios against the live model, scores every run against <code>trades/expected-outcomes.json</code>, and reports a pass rate.
       <p class="files"><button type="button" data-f="scripts/eval-scenarios.ps1">eval-scenarios.ps1</button><button type="button" data-f="agent-app/src/main/resources/trades/expected-outcomes.json">expected-outcomes.json</button></p></div>
   </div>
   <aside>
+    <p class="kind" id="skind"></p>
     <h2 id="sname"></h2>
     <p class="case" id="scase"></p>
     <p class="note" id="snote"></p>
@@ -161,14 +167,14 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
   <h3>Files</h3><p class="files"><button type="button" data-f="agent-core/src/main/java/dev/mars/agent/processor/DeterministicFailureProcessorVerticle.java">DeterministicFailureProcessorVerticle</button></p>
 </template>
 <template id="h-handler">
-  <p>Fixed code for reasons the pipeline already knows how to deal with:</p>
+  <p><b>Deterministic.</b> Fixed code for reasons the pipeline already knows how to deal with; the same event always gets the same result.</p>
   <p><b>lookup-enrich</b>: <i>Missing ISIN</i> (T-100). Looks up the identifier and publishes <code>TradeRepaired</code>.<br><b>escalate</b>: <i>Invalid Counterparty</i> (T-200). Publishes <code>TradeEscalated</code> for manual review.</p>
   <p>Adding a reason-to-handler entry in pipeline.yaml takes that reason away from the agent.</p>
   <h3>Configured in pipeline.yaml</h3><p><code>handlers</code>: reason, type and params.</p>
   <h3>Files</h3><p class="files"><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/handler/LookupEnrichHandler.java">LookupEnrichHandler</button><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/handler/EscalateHandler.java">EscalateHandler</button></p>
 </template>
 <template id="h-runner">
-  <p>Runs the agent loop. Each turn it asks the LLM for one command (<code>CALL_TOOL</code>, <code>ACTIVATE_SKILL</code>, <code>READ_SKILL_FILE</code> or <code>FINISH</code>) and carries it out. Every turn goes into the <b>trail</b>, which the next prompt shows the model and the final reply returns.</p>
+  <p><b>The non-deterministic part.</b> Runs the agent loop. Each turn it asks the LLM for one command (<code>CALL_TOOL</code>, <code>ACTIVATE_SKILL</code>, <code>READ_SKILL_FILE</code> or <code>FINISH</code>) and carries it out. Every turn goes into the <b>trail</b>, which the next prompt shows the model and the final reply returns.</p>
   <p>The loop ends when the model answers in text and the stop hooks agree. It fails the case at the turn limit (10) and stops at the 60-second deadline; no tool runs after the deadline, so a caller that has timed out never sees late side effects.</p>
   <h3>Configured in</h3><p>The agent definition (<code>maxTurns</code>, <code>tools</code>, <code>skills</code>) and pipeline.yaml's <code>agent</code> section (definition, timeout, hooks).</p>
   <h3>Files</h3><p class="files"><button type="button" data-f="agent-core/src/main/java/dev/mars/agent/runner/AgentRunnerVerticle.java">AgentRunnerVerticle</button></p>
@@ -179,13 +185,13 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
   <h3>Files</h3><p class="files"><button type="button" data-f="agent-app/src/main/resources/agents/trade-failure-triage.md">trade-failure-triage.md</button><button type="button" data-f="agent-app/src/main/resources/agents/trade-failure-triage-demo-mcp.md">trade-failure-triage-demo-mcp.md</button><button type="button" data-f="agent-app/src/main/resources/skills/trade-failure-investigation/SKILL.md">investigation SKILL.md</button><button type="button" data-f="agent-app/src/main/resources/skills/failure-classification/SKILL.md">classification SKILL.md</button><button type="button" data-f="agent-app/src/main/resources/skills/escalation-routing/SKILL.md">routing SKILL.md</button></p>
 </template>
 <template id="h-llm">
-  <p>Calls the OpenAI Chat Completions API with function calling. Each tool on the allow-list is offered as a function with its JSON schema; the function the model picks becomes the runner's command, and a plain-text answer means <code>FINISH</code>.</p>
+  <p><b>Non-deterministic.</b> The model can choose differently on two runs of the same case, which is why the hooks and the evaluation exist. Calls the OpenAI Chat Completions API with function calling. Each tool on the allow-list is offered as a function with its JSON schema; the function the model picks becomes the runner's command, and a plain-text answer means <code>FINISH</code>.</p>
   <p>The model comes from the agent definition (<code>gpt-4o</code>) and the key from <code>OPENAI_API_KEY</code>. There is no offline or stub mode: without a key, startup fails. The deterministic path never needs one.</p>
   <h3>Configured in pipeline.yaml</h3><p><code>llm</code>: type, endpoint and key.</p>
   <h3>Files</h3><p class="files"><button type="button" data-f="agent-core/src/main/java/dev/mars/agent/llm/OpenAiLlmClient.java">OpenAiLlmClient</button><button type="button" data-f="agent-core/src/main/java/dev/mars/agent/llm/AgentPrompt.java">AgentPrompt</button></p>
 </template>
 <template id="h-gate">
-  <p>Before any tool runs, the runner checks, in order:</p>
+  <p><b>Deterministic checks on the non-deterministic loop.</b> Before any tool runs, the runner checks, in order:</p>
   <p>1. The tool is on the definition's allow-list.<br>2. The arguments match the tool's JSON schema. A mismatch goes back to the model as an error to fix.<br>3. Each <b>pre-tool hook</b> agrees. <code>classification-follows-data</code> refuses a severity or category the data rules out; <code>ticket-matches-classification</code> refuses a ticket that differs from the classification. A refusal comes back as <code>Refused: &lt;reason&gt;</code>, and the tool never runs.</p>
   <p>When the model asks to finish, each <b>stop hook</b> may block. <code>classification-required</code> and <code>ticket-required</code> keep the case open until both have happened, and the loop carries on. The two kinds follow Claude Code's PreToolUse and Stop hooks.</p>
   <h3>Configured in pipeline.yaml</h3><p><code>agent.preToolHooks</code> and <code>agent.stopHooks</code>.</p>
@@ -255,7 +261,7 @@ const E={
 };
 const DASH=['tools_sink','handler_sink'];
 const L=[
-  ['known reason',478,150,'start'],['unknown',446,290,'start'],
+  ['known reason',478,150,'start'],['deterministic',478,166,'start','z'],['unknown',446,290,'start'],['non-deterministic',446,306,'start','z'],
   ['prompt',735,240,'middle'],['command',735,290,'middle'],
   ['system prompt',878,175,'start'],
   ['call',580,345,'end'],['result',620,345,'start'],
@@ -271,13 +277,13 @@ const PUBLISH=[...TURN,'gate_tools','tools_sink','-tools_sink','tools_gate','gat
 const REMOTE=[...TURN,'gate_remote','remote_gate','gate_runner'];
 const STOP=[...TURN,'gate_runner'];
 const S={
-  known:{name:'Known reason',case:'T-100 · Missing ISIN',note:'Deterministic: the same input always takes the same path.',steps:[
+  known:{kind:'Deterministic path',name:'Known reason',case:'T-100 · Missing ISIN',note:'Deterministic: the same input always takes the same path.',steps:[
     {p:['http_proc'],on:['http','proc'],tag:'{"tradeId":"T-100", …}',t:'The <b>HTTP API</b> keeps only allow-listed fields, checks <code>tradeId</code> and <code>reason</code> are present, and puts the event on <code>trade.failures</code>.'},
     {p:['proc_handler'],on:['handler'],tag:'Missing ISIN',t:'The <b>processor</b> finds a handler for this reason in pipeline.yaml: <code>lookup-enrich</code> for the ISIN. No model is consulted.'},
     {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'TradeRepaired',t:'<b>LookupEnrichHandler</b> fills in the ISIN and publishes <code>TradeRepaired</code> to <code>events.out</code>.'},
     {p:['-proc_handler','-http_proc'],on:['http'],tag:'200 · resolved',t:'The handler\'s result goes back through the processor as the HTTP reply.'}
   ]},
-  agent:{name:'Unknown reason → agent',case:'T-300 · LEI not found · Acme Corp, $2M US Treasury',note:'A sample run with pipeline-demo-mcp.yaml, which adds the remote LEI and SSI servers. The model picks the tools and their order; the skills and hooks keep the outcome fixed: ReferenceData / HIGH, Symphony, TradeEscalated, a ticket.',steps:[
+  agent:{kind:'Non-deterministic path',name:'Unknown reason → agent',case:'T-300 · LEI not found · Acme Corp, $2M US Treasury',note:'A sample run with pipeline-demo-mcp.yaml, which adds the remote LEI and SSI servers. Non-deterministic: the model picks the tools and their order, and another run may differ. The skills and the deterministic hooks keep the outcome fixed: ReferenceData / HIGH, Symphony, TradeEscalated, a ticket.',steps:[
     {p:['http_proc'],on:['http','proc'],tag:'{"tradeId":"T-300", …}',t:'The UI posts the <i>LEI not found</i> scenario. The event arrives on <code>trade.failures</code> like any other.'},
     {p:['proc_runner'],on:['runner'],tag:'agent.required',t:'No handler matches this reason, so the processor hands the case to the <b>agent runner</b> with a 60-second budget.'},
     {p:['runner_llm'],on:['llm','defn'],tag:'turn 1',t:'The runner builds the prompt: the definition\'s body and its three preloaded skills as the system prompt; the case and turns so far as the user message. It offers the seven tools on the allow-list: five local, two remote.'},
@@ -291,7 +297,7 @@ const S={
     {p:STOP,on:['runner','gate'],tag:'FINISH · stop hooks pass',t:'Turn 7: the model answers in text. Before the loop ends, the stop hooks read the trail: <code>classification-required</code> and <code>ticket-required</code> both find what they need, so the text becomes the summary. Reaching 10 turns first fails the case.'},
     {p:['-proc_runner','-http_proc'],on:['http'],tag:'{"status":"ok", …}',t:'The result goes back through the processor as the HTTP reply, with every tool call in its trail.'}
   ]},
-  hooks:{name:'Hooks at work',case:'T-700 · T+1 deadline at risk · Westbrook Capital, $6.0M',note:'What the hooks do when the model slips. Refusals like step 3 happened in live evaluation runs, and the model corrected each one; the blocked finish in step 6 is shown for illustration.',steps:[
+  hooks:{kind:'Non-deterministic path, deterministic hooks',name:'Hooks at work',case:'T-700 · T+1 deadline at risk · Westbrook Capital, $6.0M',note:'What the deterministic hooks do when the non-deterministic model slips. Refusals like step 3 happened in live evaluation runs, and the model corrected each one; the blocked finish in step 6 is shown for illustration.',steps:[
     {p:['http_proc','proc_runner'],on:['http','proc','runner'],tag:'{"tradeId":"T-700", …}',t:'No handler matches <i>Regulatory T+1 deadline at risk</i>, so the case goes to the agent runner.'},
     {p:['runner_llm','llm_runner','runner_gate','gate_tools','tools_gate','gate_runner'],on:['llm','gate','tools'],tag:'data.lookup',t:'The record: not affirmed by the counterparty, $6,032,700 at DTCC, SEC Rule 15c6-1, cut-off 16:30 ET, <code>hoursRemaining</code> 3.5.'},
     {p:STOP,on:['llm','gate'],tag:'Refused: Regulatory',t:'The model calls <code>case.classify</code> with category Regulatory. <code>classification-follows-data</code> refuses it: Regulatory is for a missed deadline, and 3.5 hours remain. <b>ClassifyTool never runs</b> and nothing is published; the reason goes back to the model as the call\'s error.'},
@@ -302,13 +308,13 @@ const S={
     {p:STOP,on:['runner','gate'],tag:'FINISH',t:'Both stop hooks pass now, and the model\'s text becomes the summary.'},
     {p:['-proc_runner','-http_proc'],on:['http'],tag:'{"status":"ok", …}',t:'The reply\'s trail keeps the refused call too, so a reviewer can see what the hook stopped.'}
   ]},
-  a2a:{name:'Another agent (A2A)',case:'T-200 · Invalid Counterparty',note:'Same routing as HTTP: only the front door differs.',steps:[
+  a2a:{kind:'Deterministic path',name:'Another agent (A2A)',case:'T-200 · Invalid Counterparty',note:'Deterministic, like HTTP: only the front door differs.',steps:[
     {p:['a2a_proc'],on:['a2a','proc'],tag:'one JSON data part',t:'Another agent sends <code>message:send</code> with the trade as one JSON data part. The A2A adapter puts it on <code>trade.failures</code>, so the same allow-list and routing apply.'},
     {p:['proc_handler'],on:['handler'],tag:'Invalid Counterparty',t:'This reason has a handler in pipeline.yaml: <code>escalate</code>.'},
     {p:['handler_sink','-handler_sink'],on:['handler','sink'],tag:'TradeEscalated',t:'<b>EscalateHandler</b> publishes <code>TradeEscalated</code> to <code>events.out</code>.'},
     {p:['-proc_handler','-a2a_proc'],on:['a2a'],tag:'task · result artifact',t:'The reply becomes a completed A2A task whose <code>result</code> artifact holds the pipeline\'s JSON reply.'}
   ]},
-  mcp:{name:'Direct tool call (MCP)',case:'tools/call data.lookup',note:'Skips the processor, the model and the hooks.',steps:[
+  mcp:{kind:'Deterministic path',name:'Direct tool call (MCP)',case:'tools/call data.lookup',note:'Deterministic: the caller picks the tool. Skips the processor, the model and the hooks.',steps:[
     {p:['mcpc_mcps'],on:['mcpc','mcps'],tag:'tools/call',t:'An MCP client sends <code>tools/call</code> over stateless Streamable HTTP with <code>Mcp-Method</code> and <code>Mcp-Name</code> headers.'},
     {p:['mcps_tools'],on:['mcps','tools'],tag:'data.lookup',t:'The <b>MCP server</b> checks the arguments against the tool\'s input schema and invokes the same LookupTool the agent uses. It serves only the five local tools: the remote ones are not re-served.'},
     {p:['-mcps_tools','-mcpc_mcps'],on:['mcpc'],tag:'result content',t:'The result comes back as MCP content. A tool that fails comes back as a result marked <code>isError</code>, not a protocol error. The agent\'s own <b>mcp-client</b> speaks this same protocol to the remote servers.'}
@@ -320,7 +326,7 @@ const pl=pts=>pts.map(p=>p.join(',')).join(' ');
 svg.innerHTML=
   '<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>'+
   Object.entries(E).map(([k,v])=>`<polyline class="e${DASH.includes(k)?' d':''}" points="${pl(v)}" marker-end="url(#ar)"/>`).join('')+
-  L.map(([t,x,y,a])=>`<text class="el" x="${x}" y="${y}" text-anchor="${a}">${t}</text>`).join('')+
+  L.map(([t,x,y,a,c])=>`<text class="el${c?' '+c:''}" x="${x}" y="${y}" text-anchor="${a}">${t}</text>`).join('')+
   Object.entries(N).map(([k,n])=>`<g class="n" id="n-${k}" tabindex="0" role="button" aria-label="About ${n.t}"><rect x="${n.x-90}" y="${n.y-33}" width="180" height="66" rx="6"/><text class="t" x="${n.x}" y="${n.y-4}" text-anchor="middle">${n.t}</text><text class="s" x="${n.x}" y="${n.y+16}" text-anchor="middle">${n.s}</text></g>`).join('')+
   '<g id="pk" transform="translate(-50,-50)"><circle class="halo" r="15"/><circle r="7"/><text y="-18" text-anchor="middle"></text></g>';
 
@@ -361,9 +367,9 @@ function go(k){
 }
 function pick(k){
   stop();sc=k;i=-1;
-  [...tabs.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+  tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
   const s=S[k];
-  document.getElementById('sname').textContent=s.name;
+  document.getElementById('skind').textContent=s.kind;document.getElementById('sname').textContent=s.name;
   document.getElementById('scase').textContent='Case: '+s.case;
   document.getElementById('snote').textContent=s.note;
   list.innerHTML=s.steps.map(x=>`<li><span>${x.t}</span></li>`).join('');
@@ -371,8 +377,9 @@ function pick(k){
   const p0=path(s.steps[0].p)[0];place(p0[0],p0[1]);tag.textContent='';
   render();
 }
-tabs.innerHTML=Object.entries(S).map(([k,s])=>`<button type="button" data-k="${k}" aria-pressed="false">${s.name}</button>`).join('');
-[...tabs.children].forEach(b=>b.addEventListener('click',()=>{pick(b.dataset.k);setPlay(!still);go(0)}));
+const G=[['Deterministic',['known','a2a','mcp']],['Non-deterministic',['agent','hooks']]];
+tabs.innerHTML=G.map(([label,ks])=>`<div class="tg" role="group" aria-label="${label} paths"><span>${label}</span>`+ks.map(k=>`<button type="button" data-k="${k}" aria-pressed="false">${S[k].name}</button>`).join('')+'</div>').join('');
+tabs.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{pick(b.dataset.k);setPlay(!still);go(0)}));
 playB.addEventListener('click',()=>{
   if(playing){setPlay(false);stop();return}
   setPlay(true);const n=S[sc].steps.length;go(i+1>=n?0:i+1);
