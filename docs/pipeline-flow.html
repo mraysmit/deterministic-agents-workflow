@@ -15,7 +15,7 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
 .band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1440px;margin:0 auto}
+.wrap{max-width:1680px;margin:0 auto}
 header{padding-bottom:0 !important}
 h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
 header p{margin:0;max-width:66ch;color:var(--mut);font-size:17px}
@@ -27,11 +27,13 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .play{display:flex;gap:6px}
 .play #play{background:var(--acc);border-color:var(--acc);color:#fff;min-width:96px;font-weight:700}
-.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
-@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+.grid{display:grid;grid-template-columns:minmax(210px,.7fr) minmax(0,2fr) minmax(0,1.3fr);grid-template-areas:"notes fig steps";gap:20px;align-items:start}
+figure{grid-area:fig}aside{grid-area:steps}.legend{grid-area:notes}
+@media(max-width:1200px){.grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-areas:"fig steps" "notes steps"}}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"fig" "steps" "notes"}}
 figure{margin:0;background:var(--panel);border-radius:8px;padding:12px}
 .scroll{overflow-x:auto}
-svg{display:block;width:100%;min-width:680px;height:auto}
+svg{display:block;width:100%;min-width:560px;height:auto}
 figcaption{font-size:14px;color:var(--mut);padding:8px 6px 2px}
 .n rect{fill:var(--panel);stroke:var(--ink);stroke-width:1.5;transition:fill .25s,stroke .25s}
 .n.on rect{fill:var(--soft);stroke:var(--acc);stroke-width:2.5}
@@ -55,14 +57,14 @@ ol li.on{background:var(--soft);color:var(--ink)}
 ol li.on::before{color:var(--acc)}
 ol li.done{color:var(--ink)}
 code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}
-.left{display:grid;gap:20px}
 .legend{display:grid;grid-template-columns:minmax(0,1fr);gap:0;background:var(--panel);border-radius:8px;padding:6px 18px}
-.legend div{font-size:15px;padding:12px 0}
+.legend div{font-size:14px;padding:12px 0}
 .legend div+div{border-top:1px solid var(--line)}
 .legend b{display:block;font-size:16px}
 .files{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
 .files button{min-height:32px;padding:0 10px;font:13px ui-monospace,Consolas,monospace;border-width:1px;border-color:var(--line)}
 .files button:hover{border-color:var(--acc);color:var(--acc)}
+.legend .files button{max-width:100%;padding:4px 8px;font-size:12px;line-height:1.3;text-align:left;overflow-wrap:anywhere}
 dialog{width:min(1040px,94vw);max-height:88vh;overflow:hidden;padding:0;border:none;border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:0 12px 40px rgb(0 0 0/.35)}
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgb(0 0 0/.5)}
@@ -98,7 +100,6 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
   </div>
 </div>
 <div class="grid">
-  <div class="left">
   <figure>
     <div class="scroll">
       <svg id="dg" viewBox="0 0 1000 660" role="img" aria-label="Diagram: HTTP, A2A and MCP entry points on the left. The processor routes known failures to fixed handlers and unknown ones to the agent runner, which loops with the LLM. Every tool call and every request to finish passes a box of checks and hooks; calls then go to the local tools or, through mcp-client, to remote MCP servers. Handlers and tools publish to the event sink."></svg>
@@ -114,7 +115,6 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
       <p class="files"><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/ClassificationFollowsDataHook.java">ClassificationFollowsDataHook</button><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/TicketMatchesClassificationHook.java">TicketMatchesClassificationHook</button><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/ClassificationRequiredStopHook.java">ClassificationRequiredStopHook</button><button type="button" data-f="agent-app/src/main/java/dev/mars/agent/hook/TicketRequiredStopHook.java">TicketRequiredStopHook</button></p></div>
     <div><b>Measured, not assumed</b><code>scripts/eval-scenarios.ps1</code> runs the nine agent scenarios against the live model and scores every run against <code>trades/expected-outcomes.json</code>.
       <p class="files"><button type="button" data-f="scripts/eval-scenarios.ps1">eval-scenarios.ps1</button><button type="button" data-f="agent-app/src/main/resources/trades/expected-outcomes.json">expected-outcomes.json</button></p></div>
-  </div>
   </div>
   <aside>
     <h2 id="sname"></h2>
