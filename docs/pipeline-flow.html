@@ -55,8 +55,7 @@ ol li.on{background:var(--soft);color:var(--ink)}
 ol li.on::before{color:var(--acc)}
 ol li.done{color:var(--ink)}
 code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}
-.left,.side{display:grid;gap:20px}
-@media(min-width:981px){.left{position:sticky;top:12px}}
+.left{display:grid;gap:20px}
 .legend{display:grid;grid-template-columns:minmax(0,1fr);gap:0;background:var(--panel);border-radius:8px;padding:6px 18px}
 .legend div{font-size:15px;padding:12px 0}
 .legend div+div{border-top:1px solid var(--line)}
@@ -106,14 +105,6 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
     </div>
     <figcaption><b>Click any box</b> for what it does, where it is configured, and its code. Boxes are the app's verticles and services. Dashed lines are fire-and-forget events on <code>events.out</code>; solid lines are request and reply. Every agent tool call, and the agent's request to finish, passes the checks-and-hooks box.</figcaption>
   </figure>
-  </div>
-  <div class="side">
-  <aside>
-    <h2 id="sname"></h2>
-    <p class="case" id="scase"></p>
-    <p class="note" id="snote"></p>
-    <ol id="steps"></ol>
-  </aside>
   <div class="legend">
     <div><b>Configured, not coded</b>Addresses, handlers, tools, hooks, the LLM, the remote MCP servers, and this app's own MCP and A2A servers are wired from <code>pipeline.yaml</code>.
       <p class="files"><button type="button" data-f="agent-app/src/main/resources/pipeline.yaml">pipeline.yaml</button><button type="button" data-f="agent-app/src/main/resources/pipeline-demo-mcp.yaml">pipeline-demo-mcp.yaml</button></p></div>
@@ -125,6 +116,12 @@ dialog pre{flex:1 1 auto;min-height:0;margin:0;padding:16px 18px;overflow:auto;f
       <p class="files"><button type="button" data-f="scripts/eval-scenarios.ps1">eval-scenarios.ps1</button><button type="button" data-f="agent-app/src/main/resources/trades/expected-outcomes.json">expected-outcomes.json</button></p></div>
   </div>
   </div>
+  <aside>
+    <h2 id="sname"></h2>
+    <p class="case" id="scase"></p>
+    <p class="note" id="snote"></p>
+    <ol id="steps"></ol>
+  </aside>
 </div>
 </div></main>
 
